@@ -107,6 +107,55 @@ genuinely intelligent means calling a model from `review_room()` in `server.py`,
 which needs an API key and costs money per call - that is the honest upgrade path,
 and it is why this version does not do it.
 
+### Notifications
+
+Every user carries a list of things that happened to them. The bell in the header
+shows an unread count; the panel lists them.
+
+| Who | Gets told when |
+|---|---|
+| **Host** | someone asks to go live, the monitor raises an alert, a message is pulled, someone is muted |
+| **Tutor** | a question is asked in their room (with the bounty), someone may be in distress |
+| **Student** | their question is answered, they are approved or revoked, they are muted, a message of theirs is removed |
+
+Clicking **Desktop alerts** asks the browser for permission; after that, anything
+new raises a system notification *while the tab is in the background*.
+
+**This is in-app only.** No email, no SMS, no phone push. Those need a mail
+service or a push provider, an account and a bill. If StudyStream is closed, it
+cannot reach you - say that plainly rather than letting people assume otherwise.
+
+### The model reviewer
+
+The word list is the first pass: instant, free, and only catches what it was told
+about. The second pass is a real language model.
+
+Every message that gets past the rules is sent to the model, which answers with
+one word. **ABUSE** pulls the message back out of the room, tells the sender, and
+counts as a strike. **DISTRESS** quietly tells the tutor. **OK** does nothing.
+
+It runs *after* the message posts, in a background thread, so chat stays instant
+and a slow or failed API call can never stop someone talking. The visible
+trade-off: a nasty message can sit on screen for a second or two before it
+disappears. A failed call answers OK - a moderator that breaks must not become a
+moderator that silences everyone.
+
+To turn it on, set these where the server runs:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | *(none)* | Your key from console.anthropic.com. No key = rules only |
+| `MODERATION_MODEL` | `claude-haiku-5-5` | The model to ask |
+| `MODERATION_MAX_PER_MIN` | `60` | Hard cap on calls per minute, so a flood cannot run up a bill |
+| `MODERATION_URL` | Anthropic's API | Point at a proxy, or a stub while testing |
+
+The host panel shows whether it is on, and how many messages it has checked,
+pulled, flagged and failed on.
+
+**It costs money per message.** A fraction of a cent with the small model, but not
+zero, and a busy room is a lot of messages. The per-minute cap is the only thing
+between you and a surprise bill.
+
 ### The content filter
 
 Every name, room title, chat message and question passes through `moderate()` in

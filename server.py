@@ -12,6 +12,8 @@ import json
 import os
 import random
 import re
+import urllib.error
+import urllib.request
 import threading
 import time
 import uuid
@@ -153,6 +155,7 @@ def make_user(name, credits=START_CREDITS):
                   "can_stream": False,   # nobody may go live until the host says so
                   "is_owner": False,
                   "strikes": 0,          # blocked messages, for the monitor
+                  "notes": [],
                   "muted_until": 0}
     return USERS[uid]
 
@@ -314,8 +317,9 @@ def h_chat(d):
                              "muted you for %d minutes." % int(MUTE_FOR / 60)}
         return {"error": m["reason"]}
     touch_tutor(room, u["uid"])
-    push(room, {"type": "chat", "uid": u["uid"], "name": u["name"], "text": m["text"],
-                "tutor": u["uid"] == room["tutor"]["uid"]})
+    ev = push(room, {"type": "chat", "uid": u["uid"], "name": u["name"], "text": m["text"],
+                     "tutor": u["uid"] == room["tutor"]["uid"]})
+    ai_queue(room, u, ev["seq"], m["text"])
     if m["action"] == "flag":
         flag_to_host(room, u, m["text"])
         return {"ok": True, "notice": m["reason"]}
@@ -350,6 +354,10 @@ def h_ask(d):
          "answered_at": None, "answer": None}
     room["questions"].append(q)
     push(room, {"type": "question", "q": q})
+    ai_queue(room, u, 0, text)
+    notify(room["tutor"]["uid"], "question",
+           "%s asked a question worth %d cr in %s" % (u["name"], q["bounty"], room["title"]),
+           room["id"])
     if m["action"] == "flag":
         flag_to_host(room, u, text)
         return {"ok": True, "me": u, "notice": m["reason"]}
@@ -420,6 +428,9 @@ def h_answer(d):
             u["credits"] += net
             u["earned"] += net
             u["answered"] += 1
+            notify(q["uid"], "answered",
+                   "%s answered your question in %s (%d cr released)"
+                   % (u["name"], room["title"], q["bounty"]), room["id"])
             st = room["stats"]
             st["answered"] += 1
             st["gross"] += q["bounty"]
@@ -470,6 +481,121 @@ def h_end(d):
     return {"ok": True}
 
 
+# ------------------------------------------------------- the model reviewer
+#
+# The word list is the first pass and it is dumb on purpose: instant, free, and
+# it only catches what it was told about. This is the second pass. Every message
+# that got past the rules is sent to a language model, which answers with one
+# word. If it says ABUSE the message is pulled back out of the room; if it says
+# DISTRESS the tutor is told quietly.
+#
+# It runs AFTER the message posts, in a background thread, so chat stays instant
+# and a slow or failed API call can never stop someone talking. The trade-off is
+# honest and visible: a nasty message can sit on screen for a second or two
+# before it disappears.
+#
+# No key set means this whole section is skipped and the rules run alone. Set
+# ANTHROPIC_API_KEY where the server runs to turn it on. It costs money per
+# message - a fraction of a cent with the small model, but not zero.
+
+AI_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+AI_MODEL = os.environ.get("MODERATION_MODEL", "claude-haiku-5-5")
+AI_ON = bool(AI_KEY)
+AI_MAX_PER_MIN = int(os.environ.get("MODERATION_MAX_PER_MIN", "60") or 60)
+AI_MIN_CHARS = 8
+# Overridable so you can point this at a proxy, or at a stub while testing.
+AI_URL = os.environ.get("MODERATION_URL", "https://api.anthropic.com/v1/messages")
+_ai_calls = []          # timestamps, for the budget
+_ai_stats = {"checked": 0, "pulled": 0, "distress": 0, "errors": 0}
+
+AI_SYSTEM = (
+    "You moderate the live chat of a university study room. You will be shown one "
+    "message. Reply with exactly one word and nothing else.\n\n"
+    "ABUSE - it degrades, threatens, sexualises or harasses a person, or is a slur. "
+    "Judge the target, not the vocabulary.\n"
+    "DISTRESS - the writer sounds like they may be in real crisis or thinking about "
+    "harming themselves.\n"
+    "OK - anything else. Swearing out of frustration is OK. Saying the course, the "
+    "question, the textbook or an answer is stupid is OK. Blunt disagreement is OK.\n\n"
+    "When unsure, answer OK."
+)
+
+
+def ai_budget_ok():
+    t = now()
+    del _ai_calls[:max(0, len(_ai_calls) - 500)]
+    recent = [x for x in _ai_calls if t - x < 60]
+    _ai_calls[:] = recent
+    if len(recent) >= AI_MAX_PER_MIN:
+        return False
+    _ai_calls.append(t)
+    return True
+
+
+def ai_review(text):
+    """-> 'ok' | 'abuse' | 'distress'. Any failure answers 'ok': a moderator that
+    breaks must not become a moderator that silences everyone."""
+    body = json.dumps({
+        "model": AI_MODEL,
+        "max_tokens": 8,
+        "system": AI_SYSTEM,
+        "messages": [{"role": "user", "content": text}],
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        AI_URL, data=body,
+        headers={"content-type": "application/json",
+                 "x-api-key": AI_KEY,
+                 "anthropic-version": "2023-06-01"})
+    try:
+        with urllib.request.urlopen(req, timeout=12) as r:
+            out = json.loads(r.read().decode("utf-8"))
+        parts = out.get("content") or []
+        word = (parts[0].get("text", "") if parts else "").strip().lower()
+    except Exception as e:
+        _ai_stats["errors"] += 1
+        print("moderation call failed: %r" % (e,), flush=True)
+        return "ok"
+    if word.startswith("abuse"):
+        return "abuse"
+    if word.startswith("distress"):
+        return "distress"
+    return "ok"
+
+
+def ai_check(rid, uid, seq, text):
+    """Runs in its own thread, after the message is already on screen."""
+    verdict = ai_review(text)
+    _ai_stats["checked"] += 1
+    if verdict == "ok":
+        return
+    with LOCK:
+        room = ROOMS.get(rid)
+        user = USERS.get(uid)
+        if not room or not user:
+            return
+        if verdict == "abuse":
+            _ai_stats["pulled"] += 1
+            push(room, {"type": "retract", "ref": seq,
+                        "why": "removed by the moderator"})
+            bot_say(room, "A message from %s was removed." % user["name"])
+            alert(room, "Model pulled a message from %s that the word list missed: %s"
+                        % (user["name"], text[:80]), "abuse")
+            notify(user["uid"], "removed",
+                   "A message of yours was removed by the moderator.")
+            register_strike(None, user, "model review")
+        else:
+            _ai_stats["distress"] += 1
+            flag_to_host(room, user, text)
+            notify(user["uid"], "care", CONCERN_NOTE)
+
+
+def ai_queue(room, user, seq, text):
+    if not AI_ON or len(text) < AI_MIN_CHARS or not ai_budget_ok():
+        return
+    threading.Thread(target=ai_check,
+                     args=(room["id"], user["uid"], seq, text), daemon=True).start()
+
+
 # --------------------------------------------------------------- room monitor
 #
 # A watcher that sits in every live room and speaks up when something looks
@@ -496,6 +622,7 @@ def alert(room, text, kind="watch"):
     ALERTS.append({"at": now(), "room": room["id"], "title": room["title"],
                    "text": text, "kind": kind})
     del ALERTS[:-40]
+    notify_owners(kind, "%s: %s" % (room["title"], text), room["id"])
 
 
 def bot_say(room, text):
@@ -558,6 +685,8 @@ def register_strike(room, user, what):
     if user["strikes"] >= MUTE_AFTER_STRIKES:
         user["muted_until"] = now() + MUTE_FOR
         user["strikes"] = 0
+        notify(user["uid"], "muted", "You were muted for %d minutes after repeated "
+                                     "blocked messages." % int(MUTE_FOR / 60))
         if room:
             bot_say(room, "%s has been muted for %d minutes after repeated blocked "
                           "messages." % (user["name"], int(MUTE_FOR / 60)))
@@ -570,6 +699,51 @@ def register_strike(room, user, what):
 def muted(user):
     left = user.get("muted_until", 0) - now()
     return int(left) if left > 0 else 0
+
+
+# ------------------------------------------------------------- notifications
+#
+# Every user carries a short list of things that happened to them. The client
+# polls it, shows a badge, and (if the person allows it) raises a desktop alert
+# when the tab is in the background. In-app only: no email, no SMS, no push to
+# a phone that is not looking at the page. Those need a mail service or a push
+# provider, an account and a bill, and saying "notifications" without saying
+# which kind is how people end up thinking a prototype can text them.
+
+def notify(uid, kind, text, room=None):
+    u = USERS.get(uid)
+    if not u:
+        return
+    u.setdefault("notes", []).append({
+        "id": nid("n_"), "at": now(), "kind": kind, "text": text,
+        "room": room, "read": False})
+    del u["notes"][:-40]
+
+
+def notify_owners(kind, text, room=None):
+    for u in USERS.values():
+        if u.get("is_owner"):
+            notify(u["uid"], kind, text, room)
+
+
+def unread(u):
+    return sum(1 for n in u.get("notes", []) if not n["read"])
+
+
+def h_notes(d):
+    u = USERS.get(d.get("uid"))
+    if not u:
+        return {"error": "unknown user"}
+    return {"notes": list(reversed(u.get("notes", []))), "unread": unread(u)}
+
+
+def h_notes_read(d):
+    u = USERS.get(d.get("uid"))
+    if not u:
+        return {"error": "unknown user"}
+    for n in u.get("notes", []):
+        n["read"] = True
+    return {"ok": True, "unread": 0}
 
 
 def flag_to_host(room, user, text):
@@ -615,6 +789,8 @@ def h_request_stream(d):
         return {"error": "Please reword your request."}
     PENDING[u["uid"]] = {"uid": u["uid"], "name": u["name"],
                          "note": note["text"], "at": now()}
+    notify_owners("request", "%s is asking to go live%s"
+                  % (u["name"], (" - \"%s\"" % note["text"]) if note["text"] else ""))
     return {"ok": True, "waiting": True}
 
 
@@ -628,8 +804,14 @@ def h_decide(d):
         return {"error": "no such person"}
     if d.get("approve"):
         t["can_stream"] = True
+        notify(t["uid"], "approved", "You are approved to go live. The Go live "
+                                     "button is unlocked.")
     else:
+        was_live = t.get("can_stream")
         t["can_stream"] = False
+        if was_live:
+            notify(t["uid"], "revoked", "The host has taken back your permission "
+                                        "to stream.")
         for rid, room in list(ROOMS.items()):      # revoking also ends their stream
             if room["tutor"]["uid"] == t["uid"] and room["live"]:
                 h_end({"uid": t["uid"], "room": rid})
@@ -654,7 +836,9 @@ def h_host_state(d):
     return {"pending": sorted(PENDING.values(), key=lambda x: x["at"]),
             "live_tutors": live_tutors(),
             "codes": sorted(TUTOR_CODES),
-            "alerts": list(reversed(ALERTS[-12:]))}
+            "alerts": list(reversed(ALERTS[-12:])),
+            "ai": {"on": AI_ON, "model": AI_MODEL if AI_ON else None,
+                   "stats": dict(_ai_stats)}}
 
 
 def h_signal(d):
@@ -714,6 +898,7 @@ ACTIONS = {
     "join": h_join, "leave": h_leave, "chat": h_chat, "ask": h_ask,
     "boost": h_boost, "withdraw": h_withdraw, "answer": h_answer, "tip": h_tip,
     "end": h_end, "signal": h_signal, "simulate": h_simulate,
+    "notes": h_notes, "notes_read": h_notes_read,
     "claim_owner": h_claim_owner, "claim_tutor": h_claim_tutor,
     "request_stream": h_request_stream, "decide": h_decide,
     "host_state": h_host_state,
@@ -812,6 +997,10 @@ if __name__ == "__main__":
     threading.Thread(target=monitor_loop, daemon=True).start()
     print("StudyStream prototype listening on port %d" % PORT, flush=True)
     print("Room monitor running: every %ds" % MONITOR_EVERY, flush=True)
+    if AI_ON:
+        print("Model review ON (%s), max %d messages/min" % (AI_MODEL, AI_MAX_PER_MIN), flush=True)
+    else:
+        print("Model review OFF: set ANTHROPIC_API_KEY to turn it on. Rules only.", flush=True)
     if TUTOR_CODES:
         print("Tutor codes active: %d" % len(TUTOR_CODES), flush=True)
     else:
