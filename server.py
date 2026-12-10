@@ -151,7 +151,9 @@ def make_user(name, credits=START_CREDITS):
     USERS[uid] = {"uid": uid, "name": name, "credits": credits,
                   "earned": 0, "spent": 0, "answered": 0,
                   "can_stream": False,   # nobody may go live until the host says so
-                  "is_owner": False}
+                  "is_owner": False,
+                  "strikes": 0,          # blocked messages, for the monitor
+                  "muted_until": 0}
     return USERS[uid]
 
 
@@ -261,6 +263,7 @@ def h_create(d):
         "tutor": {"uid": u["uid"], "name": u["name"]},
         "live": True,
         "created": now(),
+        "tutor_last_seen": now(),
         "seq": 0,
         "events": [],
         "viewers": {},
@@ -301,9 +304,16 @@ def h_chat(d):
     text = (d.get("text") or "").strip()[:400]
     if not room or not u or not text:
         return {"error": "bad chat"}
+    left = muted(u)
+    if left:
+        return {"error": "You are muted for another %d seconds." % left}
     m = moderate(text)
     if m["action"] == "block":
+        if register_strike(room, u, "chat"):
+            return {"error": "That was blocked, and repeated blocked messages have "
+                             "muted you for %d minutes." % int(MUTE_FOR / 60)}
         return {"error": m["reason"]}
+    touch_tutor(room, u["uid"])
     push(room, {"type": "chat", "uid": u["uid"], "name": u["name"], "text": m["text"],
                 "tutor": u["uid"] == room["tutor"]["uid"]})
     if m["action"] == "flag":
@@ -318,8 +328,12 @@ def h_ask(d):
     text = (d.get("text") or "").strip()[:600]
     if not room or not u or not text:
         return {"error": "bad question"}
+    left = muted(u)
+    if left:
+        return {"error": "You are muted for another %d seconds." % left}
     m = moderate(text)
     if m["action"] == "block":
+        register_strike(room, u, "question")
         return {"error": m["reason"]}
     text = m["text"]
     try:
@@ -380,12 +394,22 @@ def h_withdraw(d):
     return {"error": "question not open"}
 
 
+def touch_tutor(room, uid):
+    if room and room["tutor"]["uid"] == uid:
+        room["tutor_last_seen"] = now()
+
+
 def h_answer(d):
     """Tutor marks a question answered; escrow is released, platform takes a cut."""
     room = ROOMS.get(d.get("room"))
     u = USERS.get(d.get("uid"))
     if not room or not u or u["uid"] != room["tutor"]["uid"]:
         return {"error": "only the tutor can answer"}
+    touch_tutor(room, u["uid"])
+    note = moderate((d.get("text") or "").strip()[:600])   # tutors get filtered too
+    if note["action"] == "block":
+        return {"error": note["reason"]}
+    d = dict(d, text=note["text"])
     for q in room["questions"]:
         if q["id"] == d.get("qid") and q["state"] == "open":
             fee = int(round(q["bounty"] * PLATFORM_FEE))
@@ -444,6 +468,108 @@ def h_end(d):
     room["live"] = False
     push(room, {"type": "ended", "text": "Stream ended"})
     return {"ok": True}
+
+
+# --------------------------------------------------------------- room monitor
+#
+# A watcher that sits in every live room and speaks up when something looks
+# wrong. It is RULES, not a language model: it counts, times and compares. That
+# is worth being straight about - it cannot read tone, sarcasm or context, and
+# it will never catch something clever. It catches the things that are actually
+# measurable: a queue nobody is working, a tutor who has gone quiet, and someone
+# who keeps trying to post abuse.
+#
+# To make this genuinely intelligent you would call a language model from
+# review_room() below. That needs an API key and costs money per call, which is
+# why this version does not.
+
+MONITOR_EVERY = 20.0       # seconds between sweeps
+STALE_QUESTION = 8 * 60    # a paid question ignored this long is a problem
+TUTOR_QUIET = 10 * 60      # a tutor silent this long may have walked away
+MUTE_AFTER_STRIKES = 3
+MUTE_FOR = 5 * 60
+
+ALERTS = []                # what the host sees in their panel
+
+
+def alert(room, text, kind="watch"):
+    ALERTS.append({"at": now(), "room": room["id"], "title": room["title"],
+                   "text": text, "kind": kind})
+    del ALERTS[:-40]
+
+
+def bot_say(room, text):
+    """The monitor speaking in the room, where everyone can see it."""
+    push(room, {"type": "chat", "uid": "monitor", "name": "Room Monitor",
+                "text": text, "bot": True})
+
+
+def review_room(room):
+    """One room, one sweep. Caller holds the lock."""
+    t = now()
+    last = room.setdefault("_monitor", {})
+
+    # 1. paid questions nobody is working through
+    open_qs = [q for q in room["questions"] if q["state"] == "open"]
+    oldest = min([q["asked_at"] for q in open_qs], default=None)
+    if oldest and t - oldest > STALE_QUESTION and t - last.get("stale", 0) > 300:
+        last["stale"] = t
+        mins = int((t - oldest) / 60)
+        alert(room, "%d question(s) waiting, oldest %d min, credits held in escrow"
+                    % (len(open_qs), mins), "queue")
+        bot_say(room, "There %s %d question%s still waiting - the oldest is %d minutes old."
+                      % ("is" if len(open_qs) == 1 else "are", len(open_qs),
+                         "" if len(open_qs) == 1 else "s", mins))
+
+    # 2. a tutor who has gone quiet while people are watching
+    quiet_for = t - room.get("tutor_last_seen", room["created"])
+    if (quiet_for > TUTOR_QUIET and room["viewers"] and
+            t - last.get("quiet", 0) > 600):
+        last["quiet"] = t
+        alert(room, "Tutor has not said or answered anything for %d min while %d "
+                    "are watching" % (int(quiet_for / 60), len(room["viewers"])), "away")
+        bot_say(room, "Checking in - the tutor has been quiet for a while. "
+                      "Questions in the queue are still holding their credits.")
+
+    # 3. an empty room still marked live
+    if not room["viewers"] and t - room["created"] > 300 and t - last.get("empty", 0) > 900:
+        last["empty"] = t
+        alert(room, "Room is live with nobody watching", "empty")
+
+
+def monitor_loop():
+    while True:
+        time.sleep(MONITOR_EVERY)
+        try:
+            with LOCK:
+                for room in list(ROOMS.values()):
+                    if room["live"]:
+                        review_room(room)
+        except Exception as e:                      # a monitor must never take the server down
+            print("monitor error: %r" % (e,), flush=True)
+
+
+def register_strike(room, user, what):
+    """Someone tried to post something the filter blocked."""
+    user["strikes"] += 1
+    if room:
+        alert(room, "%s had a message blocked (%s). Strike %d."
+                    % (user["name"], what, user["strikes"]), "abuse")
+    if user["strikes"] >= MUTE_AFTER_STRIKES:
+        user["muted_until"] = now() + MUTE_FOR
+        user["strikes"] = 0
+        if room:
+            bot_say(room, "%s has been muted for %d minutes after repeated blocked "
+                          "messages." % (user["name"], int(MUTE_FOR / 60)))
+            alert(room, "%s auto-muted for %d min" % (user["name"], int(MUTE_FOR / 60)),
+                  "mute")
+        return True
+    return False
+
+
+def muted(user):
+    left = user.get("muted_until", 0) - now()
+    return int(left) if left > 0 else 0
 
 
 def flag_to_host(room, user, text):
@@ -527,7 +653,8 @@ def h_host_state(d):
         return {"error": "Only the host can do that."}
     return {"pending": sorted(PENDING.values(), key=lambda x: x["at"]),
             "live_tutors": live_tutors(),
-            "codes": sorted(TUTOR_CODES)}
+            "codes": sorted(TUTOR_CODES),
+            "alerts": list(reversed(ALERTS[-12:]))}
 
 
 def h_signal(d):
@@ -643,7 +770,13 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 out = h_rooms({})
             return self._send(200, json.dumps(out))
-        path = "app.html" if u.path in ("/", "/index.html") else u.path.lstrip("/")
+        # "/" is the public site, "/app" is the thing itself
+        if u.path in ("/", "/index.html", "/home"):
+            path = "site.html"
+        elif u.path in ("/app", "/app/", "/rooms"):
+            path = "app.html"
+        else:
+            path = u.path.lstrip("/")
         full = os.path.normpath(os.path.join(HERE, path))
         if not full.startswith(HERE) or not os.path.isfile(full):
             return self._send(404, json.dumps({"error": "not found"}))
@@ -676,7 +809,9 @@ if __name__ == "__main__":
     # 0.0.0.0 so a host like Render can route traffic in; locally this still
     # answers on http://localhost:PORT. Render sets $PORT itself.
     # flush=True or these sit in a buffer and never reach the host's log view
+    threading.Thread(target=monitor_loop, daemon=True).start()
     print("StudyStream prototype listening on port %d" % PORT, flush=True)
+    print("Room monitor running: every %ds" % MONITOR_EVERY, flush=True)
     if TUTOR_CODES:
         print("Tutor codes active: %d" % len(TUTOR_CODES), flush=True)
     else:

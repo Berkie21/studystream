@@ -87,6 +87,26 @@ Environment -> Add environment variable.
 | `OWNER_KEY` | a long random string | Unlocks the host panel |
 | `TUTOR_CODES` | `calc-1,chem-2` | Invite codes that let someone go live |
 
+### The room monitor
+
+A watcher thread sweeps every live room every 20 seconds and speaks up in the room
+when something looks wrong:
+
+- **a queue nobody is working** - questions open more than 8 minutes, credits sitting
+  in escrow
+- **a tutor who has gone quiet** - no chat and no answers for 10 minutes while people
+  are watching
+- **repeat abuse** - three blocked messages auto-mutes that person for 5 minutes, and
+  the monitor says so in the room
+
+Everything it notices also lands in the host panel as an alert feed.
+
+**It is rules, not a language model.** It counts, times and compares. It cannot read
+tone, sarcasm or context, and a clever insult goes straight past it. Making it
+genuinely intelligent means calling a model from `review_room()` in `server.py`,
+which needs an API key and costs money per call - that is the honest upgrade path,
+and it is why this version does not do it.
+
 ### The content filter
 
 Every name, room title, chat message and question passes through `moderate()` in
@@ -112,6 +132,13 @@ platforms run a filter like this *plus* human moderators *plus* a report button.
 What you have is the first of those three.
 
 ---
+
+## The site
+
+`/` is the public landing page (`site.html`), `/app` is the application itself
+(`app.html`). Colours are red, gold and white in the `:root` block of each file -
+swap those two hexes for the official University of Guelph values and every screen
+follows. The logo is inline SVG in both files, so there is no image to host.
 
 ## Putting it online
 

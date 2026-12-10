@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StudyStream - live study rooms, taught by real people</title>
+<meta name="description" content="Live study rooms where real tutors go on stream and work through questions. Paste a question, attach a bounty, hear the answer out loud.">
+<style>
+  :root{
+    --red:#C8102E; --gold:#FFC72C; --deep:#8d0b20; --amber:#B07400;
+    --ink:#1e1a1b; --dim:#6f666a; --line:#ecdcd5; --panel:#fffdfb; --soft:#fdf6f2;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#fff;color:var(--ink);
+       font:17px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,sans-serif;
+       -webkit-font-smoothing:antialiased}
+  a{color:var(--red)}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 24px}
+  h1,h2,h3{letter-spacing:-.025em;line-height:1.15;margin:0}
+  .muted{color:var(--dim)}
+
+  nav{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.92);
+      backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  nav .wrap{display:flex;align-items:center;gap:12px;height:64px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;
+        letter-spacing:-.03em;text-decoration:none;color:var(--ink)}
+  .logo svg{width:32px;height:32px}
+  .logo span{color:var(--red)}
+  .grow{flex:1}
+  .nav-link{color:var(--dim);text-decoration:none;font-size:15px;font-weight:500;margin-left:22px}
+  .nav-link:hover{color:var(--ink)}
+  .btn{display:inline-block;background:var(--red);color:#fff;text-decoration:none;
+       font-weight:650;font-size:15px;padding:11px 20px;border-radius:9px;
+       box-shadow:0 1px 2px rgba(0,0,0,.08)}
+  .btn:hover{background:var(--deep)}
+  .btn.alt{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .btn.alt:hover{border-color:var(--red);color:var(--red);background:#fff}
+  .btn.big{font-size:17px;padding:14px 26px;border-radius:11px}
+
+  .hero{padding:84px 0 68px;background:
+        radial-gradient(900px 420px at 15% -10%,rgba(255,199,44,.22),transparent 60%),
+        radial-gradient(800px 460px at 90% 0%,rgba(200,16,46,.10),transparent 62%)}
+  .tag{display:inline-flex;align-items:center;gap:8px;background:var(--soft);
+       border:1px solid var(--line);color:var(--amber);font-size:13px;font-weight:650;
+       padding:6px 13px;border-radius:999px;margin-bottom:22px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--red);
+       box-shadow:0 0 0 4px rgba(200,16,46,.15)}
+  h1{font-size:clamp(38px,6vw,62px);font-weight:830;max-width:16ch}
+  h1 em{font-style:normal;color:var(--red)}
+  .lead{font-size:20px;color:var(--dim);max-width:60ch;margin:22px 0 32px}
+  .cta{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .fine{font-size:14px;color:var(--dim);margin-top:18px}
+
+  section{padding:72px 0;border-top:1px solid var(--line)}
+  .kicker{text-transform:uppercase;letter-spacing:.14em;font-size:12px;
+          font-weight:750;color:var(--red);margin-bottom:12px}
+  h2{font-size:clamp(27px,3.4vw,38px);font-weight:800;max-width:20ch}
+  .sub{color:var(--dim);max-width:62ch;margin-top:14px;font-size:17px}
+
+  .grid{display:grid;gap:20px;margin-top:40px}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  .g2{grid-template-columns:repeat(2,1fr)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px}
+  .card h3{font-size:18px;font-weight:720;margin-bottom:8px}
+  .card p{margin:0;color:var(--dim);font-size:15.5px;line-height:1.6}
+  .num{display:flex;align-items:center;justify-content:center;width:30px;height:30px;
+       border-radius:8px;background:var(--red);color:#fff;font-weight:750;font-size:14px;
+       margin-bottom:14px}
+  .num.g{background:var(--gold);color:#5a3d00}
+
+  .split{display:grid;grid-template-columns:1.05fr .95fr;gap:52px;align-items:center}
+  .mock{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+        overflow:hidden;box-shadow:0 18px 40px rgba(200,16,46,.09)}
+  .mock .bar{background:var(--soft);border-bottom:1px solid var(--line);padding:10px 14px;
+             font-size:13px;font-weight:650;display:flex;align-items:center;gap:8px}
+  .mock .body{padding:16px}
+  .q{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px}
+  .q b{font-size:14px}
+  .q p{margin:4px 0 0;font-size:14px;color:var(--dim)}
+  .bounty{float:right;background:var(--gold);color:#5a3d00;font-weight:750;font-size:12px;
+          padding:3px 9px;border-radius:999px}
+  .botline{background:var(--soft);border:1px dashed var(--line);border-radius:10px;
+           padding:10px 13px;font-size:13.5px;color:var(--amber)}
+
+  table{width:100%;border-collapse:collapse;margin-top:28px;font-size:15.5px}
+  th,td{text-align:left;padding:13px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var(--dim)}
+  td b{font-weight:680}
+
+  .band{background:linear-gradient(135deg,var(--red),#a30d26);color:#fff;border:0}
+  .band h2{color:#fff}
+  .band .sub{color:rgba(255,255,255,.86)}
+  .band .btn{background:var(--gold);color:#4a3200}
+  .band .btn:hover{background:#ffd558}
+
+  footer{padding:46px 0;border-top:1px solid var(--line);color:var(--dim);font-size:14.5px}
+  footer .wrap{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+  @media(max-width:860px){
+    .g3,.g2,.split{grid-template-columns:1fr}
+    .split{gap:34px}
+    .nav-link{display:none}
+    .hero{padding:58px 0 48px}
+  }
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <a class="logo" href="/">
+    <svg viewBox="0 0 48 48" aria-hidden="true">
+      <rect x="2" y="6" width="44" height="36" rx="9" fill="#C8102E"/>
+      <path d="M10 34V16c4-2.2 8-2.2 12 0v18c-4-2.2-8-2.2-12 0z" fill="#fff" opacity=".95"/>
+      <path d="M38 34V16c-4-2.2-8-2.2-12 0v18c4-2.2 8-2.2 12 0z" fill="#fff" opacity=".66"/>
+      <circle cx="24" cy="25" r="7.6" fill="#FFC72C"/>
+      <path d="M21.6 21.4l6.2 3.6-6.2 3.6z" fill="#C8102E"/>
+    </svg>
+    Study<span>Stream</span>
+  </a>
+  <div class="grow"></div>
+  <a class="nav-link" href="#how">How it works</a>
+  <a class="nav-link" href="#safety">Safety</a>
+  <a class="nav-link" href="#money">The money</a>
+  <a class="btn" href="/app" style="margin-left:22px">Open the rooms</a>
+</div></nav>
+
+<div class="hero"><div class="wrap">
+  <div class="tag"><span class="dot"></span> A University of Guelph student project</div>
+  <h1>Live study rooms, taught by <em>real people</em>.</h1>
+  <p class="lead">A tutor goes live. Anyone watching pastes a question and attaches a
+    bounty. The tutor works through the queue out loud, and everyone in the room hears
+    the answer - not just the person who paid for it.</p>
+  <div class="cta">
+    <a class="btn big" href="/app">Open the live rooms</a>
+    <a class="btn big alt" href="#how">See how it works</a>
+  </div>
+  <p class="fine">Working prototype. Demo credits only - no real money changes hands anywhere.</p>
+</div></div>
+
+<section id="how"><div class="wrap">
+  <div class="kicker">How it works</div>
+  <h2>A tutor, a queue, and a price on each question.</h2>
+  <p class="sub">The thing being sold is not the answer. It is a person's attention,
+    right now, in front of other people who are stuck on the same thing.</p>
+  <div class="grid g3">
+    <div class="card"><div class="num">1</div>
+      <h3>An approved tutor goes live</h3>
+      <p>They pick a subject and set a base rate. Streaming is invite-only, so the
+        person at the front of the room is someone the host has actually vetted.</p></div>
+    <div class="card"><div class="num g">2</div>
+      <h3>You paste a question with a bounty</h3>
+      <p>Your credits go into escrow the moment you ask. Higher bounties rise up the
+        queue - but every question also gains priority for each minute it waits, so a
+        cheap question is never stuck behind a rich one forever.</p></div>
+    <div class="card"><div class="num">3</div>
+      <h3>They answer it on stream</h3>
+      <p>Escrow releases when the question is marked answered. The platform takes 20%,
+        the tutor keeps the rest, and the whole room just learned the thing.</p></div>
+  </div>
+</div></section>
+
+<section id="safety"><div class="wrap">
+  <div class="split">
+    <div>
+      <div class="kicker">Safety</div>
+      <h2>Not anyone can stream. Not anything can be said.</h2>
+      <p class="sub">An open room where a stranger can broadcast to students under any
+        name is a bad idea. So that is not what this is.</p>
+      <div class="grid" style="margin-top:28px">
+        <div class="card">
+          <h3>Streaming is invite-only</h3>
+          <p>A tutor needs a code from the host, or the host's approval in person. The
+            host can revoke anyone mid-stream, which cuts the broadcast immediately.</p></div>
+        <div class="card">
+          <h3>Every message is filtered</h3>
+          <p>Swearing is starred out. Anything aimed at hurting a person is blocked
+            outright. Criticising the work is always fine - criticising the person is not.</p></div>
+        <div class="card">
+          <h3>A monitor sits in every room</h3>
+          <p>It watches for questions nobody is answering, tutors who have gone quiet,
+            and people who keep trying to post abuse - and mutes them after three tries.</p></div>
+      </div>
+    </div>
+    <div class="mock">
+      <div class="bar"><span class="dot"></span> MATH*1030 - Calculus - live</div>
+      <div class="body">
+        <div class="q"><span class="bounty">45 cr</span><b>Priya</b>
+          <p>How do I know when to use the chain rule and when it's the product rule?</p></div>
+        <div class="q"><span class="bounty">20 cr</span><b>Sam</b>
+          <p>Can you redo step 3 from the example?</p></div>
+        <div class="botline"><b>Room Monitor:</b> 2 questions waiting, the oldest is
+          8 minutes old.</div>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<section id="money"><div class="wrap">
+  <div class="kicker">The money</div>
+  <h2>Cheaper than a tutor, because the cost is shared.</h2>
+  <p class="sub">A private tutor is paid by one student for one hour. Here, one tutor
+    is paid by everyone in the room who had a question - which is why a single answer
+    can cost a few credits instead of a chunk of an hourly rate.</p>
+  <table>
+    <tr><th>Who</th><th>Puts in</th><th>Gets out</th></tr>
+    <tr><td><b>The student asking</b></td><td>A bounty they choose, held in escrow</td>
+        <td>Their question answered out loud, by a person, now</td></tr>
+    <tr><td><b>Everyone else watching</b></td><td>Nothing</td>
+        <td>The answer anyway - this is the part that makes it worth streaming</td></tr>
+    <tr><td><b>The tutor</b></td><td>Their time, live</td>
+        <td>80% of every bounty they clear, plus tips</td></tr>
+    <tr><td><b>The platform</b></td><td>The room, the queue, the escrow</td>
+        <td>20%</td></tr>
+  </table>
+  <p class="sub" style="margin-top:24px">The honest catch: this only works when a room
+    has enough people in it. One student and one tutor is just expensive tutoring with
+    extra steps. Time zones are the way out - 11 p.m. in Guelph is the middle of the
+    afternoon somewhere else, so a full-time tutor is awake when you are.</p>
+</div></section>
+
+<section class="band"><div class="wrap" style="text-align:center">
+  <h2 style="margin:0 auto">See it running.</h2>
+  <p class="sub" style="margin:16px auto 28px">Open a room, ask something, watch the
+    queue reorder itself. No sign-up, no install - just type a name.</p>
+  <a class="btn big" href="/app">Open the live rooms</a>
+</div></section>
+
+<footer><div class="wrap">
+  <div><b>StudyStream</b> - a student project by Hayden Berkovic, University of Guelph, 2026</div>
+  <div class="grow"></div>
+  <div>Prototype. Demo credits only. No real money.</div>
+</div></footer>
+
+</body>
+</html>
