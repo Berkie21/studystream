@@ -1,0 +1,2 @@
+# StudyStream uses only the Python standard library.
+# This file exists so Render detects the project as Python.

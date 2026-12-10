@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StudyStream - live study rooms</title>
+<style>
+  :root{
+    --bg:#0e0e12; --panel:#17171f; --panel2:#1e1e28; --line:#2a2a36;
+    --ink:#eceaf3; --dim:#9a97ab; --accent:#8b5cf6; --accent2:#22d3ee;
+    --good:#34d399; --warn:#fbbf24;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:9px 14px;
+         background:var(--accent);color:#fff;font-weight:600}
+  button:hover{filter:brightness(1.12)}
+  button:disabled{opacity:.45;cursor:not-allowed;filter:none}
+  button.ghost{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+  button.sm{padding:5px 10px;font-size:13px;border-radius:6px}
+  input,select,textarea{font:inherit;background:var(--panel2);color:var(--ink);
+       border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%}
+  textarea{resize:vertical;min-height:62px}
+  label{display:block;font-size:12px;color:var(--dim);margin:10px 0 4px;
+        text-transform:uppercase;letter-spacing:.06em}
+  a{color:var(--accent2)}
+
+  header{display:flex;align-items:center;gap:14px;padding:12px 20px;
+         border-bottom:1px solid var(--line);background:var(--panel)}
+  .logo{font-weight:800;letter-spacing:-.02em}
+  .logo span{color:var(--accent)}
+  .grow{flex:1}
+  .wallet{background:var(--panel2);border:1px solid var(--line);border-radius:999px;
+          padding:6px 14px;font-weight:700;font-size:14px}
+  .wallet small{color:var(--dim);font-weight:500}
+
+  .wrap{max-width:1180px;margin:0 auto;padding:22px 20px 60px}
+  .center{max-width:430px;margin:9vh auto}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+  h1{font-size:24px;margin:0 0 6px}
+  h2{font-size:17px;margin:0 0 12px}
+  .muted{color:var(--dim);font-size:13px}
+
+  .rooms{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+  .room{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+        overflow:hidden;cursor:pointer;transition:.15s}
+  .room:hover{border-color:var(--accent);transform:translateY(-2px)}
+  .thumb{height:104px;background:linear-gradient(135deg,#2b1b53,#163c4a);
+         display:flex;align-items:center;justify-content:center;font-size:30px;position:relative}
+  .live{position:absolute;top:8px;left:8px;background:#ef4444;color:#fff;font-size:11px;
+        font-weight:800;padding:2px 7px;border-radius:4px;letter-spacing:.05em}
+  .count{position:absolute;bottom:8px;right:8px;background:#0008;font-size:12px;
+          padding:2px 7px;border-radius:4px}
+  .room .body{padding:12px}
+  .room .body b{display:block;margin-bottom:3px}
+  .tag{display:inline-block;background:var(--panel2);border:1px solid var(--line);
+       border-radius:999px;padding:2px 9px;font-size:11px;color:var(--dim)}
+
+  .stage{display:grid;gap:16px;grid-template-columns:1.55fr 1fr;align-items:start}
+  @media(max-width:900px){.stage{grid-template-columns:1fr}}
+  video{width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;display:block}
+  .videowrap{position:relative}
+  .videowrap .off{position:absolute;inset:0;display:flex;align-items:center;
+       justify-content:center;flex-direction:column;gap:8px;color:var(--dim);
+       background:#000a;border-radius:12px;text-align:center;padding:20px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin-top:12px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+  .stat b{display:block;font-size:19px}
+  .stat small{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+
+  .side{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+        display:flex;flex-direction:column;height:72vh;min-height:460px}
+  .tabs{display:flex;border-bottom:1px solid var(--line)}
+  .tabs button{flex:1;background:none;color:var(--dim);border-radius:0;font-weight:600;
+               border-bottom:2px solid transparent}
+  .tabs button.on{color:var(--ink);border-bottom-color:var(--accent)}
+  .scroll{flex:1;overflow-y:auto;padding:12px}
+  .compose{border-top:1px solid var(--line);padding:10px;display:flex;gap:8px}
+
+  .msg{margin-bottom:7px;font-size:14px;word-wrap:break-word}
+  .msg .who{font-weight:700;color:var(--accent2)}
+  .msg .who.tutor{color:var(--warn)}
+  .msg.sys{color:var(--dim);font-size:12.5px;font-style:italic}
+  .msg.evt{background:var(--panel2);border-left:2px solid var(--accent);
+           padding:6px 9px;border-radius:0 6px 6px 0;color:#d8d4e6;font-size:13px}
+
+  .q{background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+     padding:11px;margin-bottom:9px}
+  .q.top{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+  .q .head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+  .bounty{background:var(--good);color:#06281c;font-weight:800;font-size:12px;
+          padding:2px 8px;border-radius:999px}
+  .q .acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+  .q.done{opacity:.6}
+  .q .ans{margin-top:7px;padding-top:7px;border-top:1px dashed var(--line);
+          font-size:13px;color:var(--good)}
+  .err{color:#fca5a5;font-size:13px;margin-top:8px;min-height:18px}
+  .row{display:flex;gap:8px;align-items:center}
+  .pill{font-size:11px;color:var(--dim)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Study<span>Stream</span></div>
+  <div class="pill" id="whoami"></div>
+  <div class="grow"></div>
+  <div class="wallet" id="wallet" style="display:none"></div>
+  <button class="ghost sm" id="btnLobby" style="display:none">&larr; All rooms</button>
+</header>
+
+<!-- ------------------------------------------------------------ sign in -->
+<div class="wrap center" id="viewSignin">
+  <div class="card">
+    <h1>Live study rooms</h1>
+    <p class="muted">Tutors go live. Anyone watching can paste a question with a
+      bounty attached. Highest bounty gets answered first, on stream, where
+      everyone else learns from it too.</p>
+    <label for="name">Your name</label>
+    <input id="name" placeholder="e.g. Sam" maxlength="24">
+    <div style="height:14px"></div>
+    <button id="btnSignin" style="width:100%">Enter</button>
+    <p class="muted" style="margin-top:14px">Demo wallet: 500 credits. No real money
+      is involved anywhere in this prototype.</p>
+  </div>
+</div>
+
+<!-- ------------------------------------------------------------- lobby -->
+<div class="wrap" id="viewLobby" style="display:none">
+  <div class="row" style="margin-bottom:16px">
+    <h1 style="margin:0">Live now</h1>
+    <div class="grow"></div>
+    <button id="btnGoLive">Go live as a tutor</button>
+  </div>
+
+  <div class="card" id="goLiveForm" style="display:none;margin-bottom:18px">
+    <h2>Start a session</h2>
+    <label for="rTitle">What are you covering?</label>
+    <input id="rTitle" placeholder="AP Calc BC - derivatives &amp; chain rule" maxlength="80">
+    <label for="rSubject">Subject</label>
+    <input id="rSubject" placeholder="Calculus" maxlength="40">
+    <label for="rRate">Minimum bounty per question (credits)</label>
+    <input id="rRate" type="number" value="10" min="1" max="500">
+    <div class="err" id="createErr"></div>
+    <div class="row" style="margin-top:6px">
+      <button id="btnCreate">Go live</button>
+      <button class="ghost" id="btnCancelLive">Cancel</button>
+    </div>
+  </div>
+
+  <div class="rooms" id="roomList"></div>
+  <p class="muted" id="emptyNote" style="display:none">
+    Nobody is live. Start a session yourself, then open this page in a second
+    browser tab to join as a student.</p>
+</div>
+
+<!-- -------------------------------------------------------------- room -->
+<div class="wrap" id="viewRoom" style="display:none">
+  <div class="stage">
+    <div>
+      <div class="row" style="margin-bottom:10px">
+        <div>
+          <h1 id="rmTitle" style="margin:0;font-size:20px"></h1>
+          <div class="muted" id="rmMeta"></div>
+        </div>
+      </div>
+
+      <div class="videowrap">
+        <video id="video" autoplay playsinline muted></video>
+        <div class="off" id="videoOff">
+          <div style="font-size:28px">&#128250;</div>
+          <div id="videoOffText">Waiting for the tutor's camera&hellip;</div>
+        </div>
+      </div>
+
+      <div class="row" id="tutorBar" style="margin-top:10px;flex-wrap:wrap;display:none">
+        <button id="btnCam">Start camera + mic</button>
+        <button class="ghost" id="btnShare">Share screen</button>
+        <button class="ghost" id="btnSim">Simulate 3 students</button>
+        <div class="grow"></div>
+        <button class="ghost" id="btnEnd">End session</button>
+      </div>
+
+      <div class="stats" id="stats"></div>
+      <p class="muted" id="econNote" style="margin-top:10px"></p>
+    </div>
+
+    <div class="side">
+      <div class="tabs">
+        <button id="tabQ" class="on">Question queue (<span id="qCount">0</span>)</button>
+        <button id="tabC">Chat</button>
+      </div>
+
+      <div class="scroll" id="paneQ"></div>
+      <div class="scroll" id="paneC" style="display:none"></div>
+
+      <div class="compose" id="composeQ">
+        <div style="flex:1">
+          <textarea id="qText" placeholder="Paste your question..."></textarea>
+          <div class="row" style="margin-top:8px">
+            <input id="qBounty" type="number" min="1" style="width:92px">
+            <span class="pill" id="qHint"></span>
+            <div class="grow"></div>
+            <button class="sm" id="btnAsk">Ask</button>
+          </div>
+          <div class="err" id="askErr"></div>
+        </div>
+      </div>
+
+      <div class="compose" id="composeC" style="display:none">
+        <input id="cText" placeholder="Say something...">
+        <button class="sm" id="btnSend">Send</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// --------------------------------------------------------------- tiny helpers
+const $ = function (id) { return document.getElementById(id); };
+const show = function (el, on) { el.style.display = on ? '' : 'none'; };
+const esc = function (s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+};
+const ago = function (t) {
+  const s = Math.max(0, Math.round(Date.now() / 1000 - t));
+  if (s < 60) return s + 's';
+  return Math.floor(s / 60) + 'm' + (s % 60) + 's';
+};
+
+async function api(action, body) {
+  const r = await fetch('/api/' + action, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {})
+  });
+  return r.json();
+}
+
+// ---------------------------------------------------------------- app state
+const S = {
+  me: null, roomId: null, room: null, seq: 0, isTutor: false,
+  tab: 'q', chat: [], localStream: null,
+  pcs: {},        // tutor:  viewerUid -> RTCPeerConnection
+  pc: null,       // viewer: single RTCPeerConnection
+  poller: null, lobbyTimer: null, ticker: null
+};
+// Public STUN is enough for two laptops on the same wifi. Anything real needs a
+// TURN relay (for students behind strict NATs) and, past ~5 viewers, an SFU:
+// see README - that bandwidth bill is the main cost driver of this idea.
+const RTC_CONF = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+
+function renderWallet() {
+  if (!S.me) return;
+  show($('wallet'), true);
+  $('wallet').innerHTML = '<small>wallet</small> ' + S.me.credits + ' cr';
+  $('whoami').textContent = S.me.name + (S.isTutor ? ' - tutor' : '');
+}
+
+// ------------------------------------------------------------------ sign in
+$('btnSignin').onclick = async function () {
+  const name = $('name').value.trim();
+  if (!name) { $('name').focus(); return; }
+  const out = await api('signin', { name: name });
+  S.me = out.me;
+  renderWallet();
+  gotoLobby();
+};
+$('name').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') $('btnSignin').click();
+});
+
+// -------------------------------------------------------------------- lobby
+function gotoLobby() {
+  stopRoom();
+  show($('viewSignin'), false); show($('viewRoom'), false);
+  show($('viewLobby'), true); show($('btnLobby'), false);
+  refreshLobby();
+  clearInterval(S.lobbyTimer);
+  S.lobbyTimer = setInterval(refreshLobby, 3000);
+}
+$('btnLobby').onclick = gotoLobby;
+
+async function refreshLobby() {
+  const out = await (await fetch('/api/rooms')).json();
+  const list = $('roomList');
+  list.innerHTML = (out.rooms || []).map(function (r) {
+    return '<div class="room" data-id="' + r.id + '">' +
+      '<div class="thumb"><span class="live">LIVE</span>' +
+      '<span class="count">' + r.viewers + ' watching</span>' +
+      '<span>' + (r.open_questions ? '&#10067;' : '&#127891;') + '</span></div>' +
+      '<div class="body"><b>' + esc(r.title) + '</b>' +
+      '<div class="muted">' + esc(r.tutor.name) + '</div>' +
+      '<div style="margin-top:8px" class="row">' +
+      '<span class="tag">' + esc(r.subject) + '</span>' +
+      '<span class="tag">from ' + r.rate + ' cr</span>' +
+      (r.open_questions ? '<span class="tag">' + r.open_questions +
+        ' in queue - ' + r.pot + ' cr pot</span>' : '') +
+      '</div></div></div>';
+  }).join('');
+  show($('emptyNote'), !(out.rooms || []).length);
+  Array.prototype.forEach.call(list.querySelectorAll('.room'), function (el) {
+    el.onclick = function () { enterRoom(el.dataset.id); };
+  });
+}
+
+$('btnGoLive').onclick = function () { show($('goLiveForm'), true); };
+$('btnCancelLive').onclick = function () { show($('goLiveForm'), false); };
+$('btnCreate').onclick = async function () {
+  const out = await api('create', {
+    uid: S.me.uid,
+    title: $('rTitle').value || 'Study session',
+    subject: $('rSubject').value || 'General',
+    rate: parseInt($('rRate').value || '10', 10)
+  });
+  if (out.error) { $('createErr').textContent = out.error; return; }
+  show($('goLiveForm'), false);
+  enterRoom(out.room.id);
+};
+
+// --------------------------------------------------------------------- room
+async function enterRoom(rid) {
+  clearInterval(S.lobbyTimer);
+  const out = await api('join', { uid: S.me.uid, room: rid });
+  if (out.error) { alert(out.error); return gotoLobby(); }
+  S.roomId = rid; S.room = out.room; S.seq = 0; S.chat = [];
+  S.isTutor = out.room.tutor.uid === S.me.uid;
+
+  show($('viewLobby'), false); show($('viewRoom'), true); show($('btnLobby'), true);
+  show($('tutorBar'), S.isTutor);
+  show($('composeQ'), !S.isTutor);
+  $('video').muted = S.isTutor;              // tutors must not hear themselves
+  $('qBounty').value = out.room.rate;
+  $('videoOffText').textContent = S.isTutor
+    ? 'Your camera is off. Students see this too.'
+    : "Waiting for the tutor's camera...";
+  setTab('q');
+  renderWallet();
+  renderRoom();
+
+  if (!S.isTutor) {
+    await api('signal', { uid: S.me.uid, room: rid, to: S.room.tutor.uid,
+                          payload: { kind: 'want' } });
+  }
+  clearInterval(S.poller); clearInterval(S.ticker);
+  S.poller = setInterval(poll, 900);
+  S.ticker = setInterval(renderQueue, 5000);   // keeps wait timers ticking
+  poll();
+}
+
+function stopRoom() {
+  clearInterval(S.poller); clearInterval(S.ticker);
+  if (S.roomId && S.me) api('leave', { uid: S.me.uid, room: S.roomId });
+  Object.keys(S.pcs).forEach(function (k) { try { S.pcs[k].close(); } catch (e) {} });
+  S.pcs = {};
+  if (S.pc) { try { S.pc.close(); } catch (e) {} S.pc = null; }
+  if (S.localStream) {
+    S.localStream.getTracks().forEach(function (t) { t.stop(); });
+    S.localStream = null;
+  }
+  $('video').srcObject = null;
+  show($('videoOff'), true);
+  S.roomId = null; S.isTutor = false;
+}
+window.addEventListener('beforeunload', function () {
+  if (S.roomId && S.me) {
+    navigator.sendBeacon('/api/leave',
+      new Blob([JSON.stringify({ uid: S.me.uid, room: S.roomId })],
+               { type: 'application/json' }));
+  }
+});
+
+// ---------------------------------------------------------------- polling
+async function poll() {
+  if (!S.roomId) return;
+  let out;
+  try {
+    out = await (await fetch('/api/state?uid=' + S.me.uid + '&room=' +
+                             S.roomId + '&since=' + S.seq)).json();
+  } catch (e) { return; }
+  if (out.error) return;
+  S.seq = out.seq;
+  S.room = out.room;
+  if (out.me) { S.me = out.me; renderWallet(); }
+  (out.events || []).forEach(handleEvent);
+  renderRoom();
+}
+
+function handleEvent(ev) {
+  if (ev.type === 'signal') return handleSignal(ev);
+  if (ev.type === 'joined') {
+    if (S.isTutor && S.localStream && ev.uid !== S.me.uid) offerTo(ev.uid);
+    S.chat.push({ k: 'sys', text: ev.name + ' joined' });
+  } else if (ev.type === 'left') {
+    if (S.pcs[ev.uid]) { try { S.pcs[ev.uid].close(); } catch (e) {} delete S.pcs[ev.uid]; }
+  } else if (ev.type === 'chat') {
+    S.chat.push({ k: 'chat', name: ev.name, text: ev.text, tutor: ev.tutor });
+  } else if (ev.type === 'system') {
+    // 'joined' already covers arrivals; keep only departures and go-live notes
+    if (!/joined$/.test(ev.text)) S.chat.push({ k: 'sys', text: ev.text });
+  } else if (ev.type === 'question') {
+    S.chat.push({ k: 'evt', text: ev.q.name + ' asked a question - ' +
+                                 ev.q.bounty + ' cr bounty' });
+  } else if (ev.type === 'boost') {
+    S.chat.push({ k: 'evt', text: ev.name + ' boosted their question by ' +
+                                  ev.amount + ' cr (now ' + ev.bounty + ')' });
+  } else if (ev.type === 'answered') {
+    S.chat.push({ k: 'evt', text: ev.tutor + ' answered ' + ev.q.name +
+                                  "'s question - earned " + ev.net + ' cr' });
+    if (S.tab !== 'q') setTab('q');
+  } else if (ev.type === 'tip') {
+    S.chat.push({ k: 'evt', text: ev.name + ' tipped ' + ev.amount + ' cr' });
+  } else if (ev.type === 'withdrawn') {
+    S.chat.push({ k: 'sys', text: ev.name + ' withdrew a question (refunded)' });
+  } else if (ev.type === 'ended') {
+    S.chat.push({ k: 'evt', text: 'Session ended. Unanswered bounties refunded.' });
+    setTimeout(gotoLobby, 1500);
+  }
+  if (S.chat.length > 200) S.chat = S.chat.slice(-200);
+}
+
+// ----------------------------------------------------------------- WebRTC
+// Tutor keeps one peer connection per viewer and pushes its camera to each.
+async function offerTo(viewerUid) {
+  if (!S.localStream || S.pcs[viewerUid]) return;
+  const pc = new RTCPeerConnection(RTC_CONF);
+  S.pcs[viewerUid] = pc;
+  S.localStream.getTracks().forEach(function (t) { pc.addTrack(t, S.localStream); });
+  pc.onicecandidate = function (e) {
+    if (e.candidate) sig(viewerUid, { kind: 'ice', c: e.candidate });
+  };
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  sig(viewerUid, { kind: 'offer', sdp: pc.localDescription });
+}
+
+function sig(to, payload) {
+  return api('signal', { uid: S.me.uid, room: S.roomId, to: to, payload: payload });
+}
+
+async function handleSignal(ev) {
+  const p = ev.payload || {};
+  if (S.isTutor) {
+    if (p.kind === 'want') return offerTo(ev.from);
+    const pc = S.pcs[ev.from];
+    if (!pc) return;
+    if (p.kind === 'answer') await pc.setRemoteDescription(p.sdp);
+    if (p.kind === 'ice') { try { await pc.addIceCandidate(p.c); } catch (e) {} }
+    return;
+  }
+  // viewer side
+  if (p.kind === 'restream') {
+    // tutor (re)started their camera: ask for a fresh offer
+    return sig(S.room.tutor.uid, { kind: 'want' });
+  }
+  if (p.kind === 'offer') {
+    if (S.pc) { try { S.pc.close(); } catch (e) {} }
+    const pc = new RTCPeerConnection(RTC_CONF);
+    S.pc = pc;
+    pc.ontrack = function (e) {
+      $('video').srcObject = e.streams[0];
+      $('video').muted = false;
+      show($('videoOff'), false);
+    };
+    pc.onicecandidate = function (e) {
+      if (e.candidate) sig(ev.from, { kind: 'ice', c: e.candidate });
+    };
+    await pc.setRemoteDescription(p.sdp);
+    const ans = await pc.createAnswer();
+    await pc.setLocalDescription(ans);
+    sig(ev.from, { kind: 'answer', sdp: pc.localDescription });
+  } else if (p.kind === 'ice' && S.pc) {
+    try { await S.pc.addIceCandidate(p.c); } catch (e) {}
+  }
+}
+
+async function startMedia(screen) {
+  try {
+    const stream = screen
+      ? await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
+      : await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    if (S.localStream) S.localStream.getTracks().forEach(function (t) { t.stop(); });
+    S.localStream = stream;
+    $('video').srcObject = stream;
+    $('video').muted = true;
+    show($('videoOff'), false);
+    // (re)offer to everyone currently watching
+    Object.keys(S.pcs).forEach(function (k) { try { S.pcs[k].close(); } catch (e) {} });
+    S.pcs = {};
+    // tell every viewer to request a fresh offer (simplest path over polling)
+    sig(null, { kind: 'restream' });
+  } catch (e) {
+    $('videoOffText').textContent = 'Camera/screen blocked: ' + e.message;
+  }
+}
+$('btnCam').onclick = function () { startMedia(false); };
+$('btnShare').onclick = function () { startMedia(true); };
+$('btnSim').onclick = async function () {
+  await api('simulate', { room: S.roomId, n: 3 });
+  poll();
+};
+$('btnEnd').onclick = async function () {
+  if (!confirm('End the session? Unanswered bounties are refunded.')) return;
+  await api('end', { uid: S.me.uid, room: S.roomId });
+  gotoLobby();
+};
+
+// -------------------------------------------------------------------- tabs
+function setTab(t) {
+  S.tab = t;
+  $('tabQ').className = t === 'q' ? 'on' : '';
+  $('tabC').className = t === 'c' ? 'on' : '';
+  show($('paneQ'), t === 'q'); show($('paneC'), t === 'c');
+  show($('composeQ'), t === 'q' && !S.isTutor);
+  show($('composeC'), t === 'c');
+  renderRoom();
+}
+$('tabQ').onclick = function () { setTab('q'); };
+$('tabC').onclick = function () { setTab('c'); };
+
+// Release focus after acting on a question so the queue can redraw at once.
+function blurAll() {
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+}
+
+// ------------------------------------------------------------------ render
+function renderRoom() {
+  if (!S.room) return;
+  const r = S.room;
+  $('rmTitle').textContent = r.title;
+  $('rmMeta').innerHTML = esc(r.tutor.name) + ' &middot; ' + esc(r.subject) +
+    ' &middot; ' + r.viewers + ' watching &middot; min ' + r.rate + ' cr';
+  $('qHint').textContent = 'min ' + r.rate + ' cr';
+  const st = r.stats;
+  $('stats').innerHTML = [
+    ['Watching', r.viewers], ['In queue', r.open_questions],
+    ['Queue pot', st && r.pot + ' cr'], ['Answered', st.answered],
+    ['Tutor earned', st.tutor_net + ' cr'], ['Per hour', st.per_hour + ' cr/h']
+  ].map(function (p) {
+    return '<div class="stat"><b>' + p[1] + '</b><small>' + p[0] + '</small></div>';
+  }).join('');
+  $('econNote').textContent = 'Platform fee ' + Math.round(100 * 0.20) + '% - ' +
+    st.fees + ' cr collected this session. One answer is heard by all ' +
+    r.viewers + ' people in the room, which is where the margin comes from.';
+  renderQueue();
+  renderChat();
+}
+
+function renderQueue() {
+  if (!S.room) return;
+  // Never rebuild the queue while someone is typing in it: innerHTML would drop
+  // their caret. Only text fields hold a render back - a focused button must not.
+  const act = document.activeElement;
+  if (act && act.tagName === 'INPUT' && act.type !== 'number' &&
+      $('paneQ').contains(act)) return;
+  const qs = (S.room.questions || []).slice();
+  const open = qs.filter(function (q) { return q.state === 'open'; });
+  open.sort(function (a, b) {
+    const sa = a.bounty + (Date.now() / 1000 - a.asked_at) / 60;
+    const sb = b.bounty + (Date.now() / 1000 - b.asked_at) / 60;
+    return sb - sa || a.asked_at - b.asked_at;
+  });
+  const done = qs.filter(function (q) { return q.state === 'answered'; })
+                 .sort(function (a, b) { return b.answered_at - a.answered_at; })
+                 .slice(0, 6);
+  $('qCount').textContent = open.length;
+
+  let html = open.map(function (q, i) {
+    const mine = q.uid === S.me.uid;
+    let acts = '';
+    if (S.isTutor) {
+      acts = '<input data-note="' + q.id + '" placeholder="optional note to the student" ' +
+             'style="font-size:13px;padding:6px 8px;margin-bottom:6px">' +
+             '<button class="sm" data-ans="' + q.id + '">Answer (+' +
+             Math.round(q.bounty * 0.8) + ' cr)</button>';
+    } else if (mine) {
+      acts = '<button class="sm ghost" data-boost="' + q.id + '">Boost +10</button>' +
+             '<button class="sm ghost" data-wd="' + q.id + '">Withdraw</button>';
+    }
+    return '<div class="q' + (i === 0 ? ' top' : '') + '">' +
+      '<div class="head"><span class="bounty">' + q.bounty + ' cr</span>' +
+      '<b>' + esc(q.name) + (mine ? ' (you)' : '') + '</b>' +
+      '<div class="grow"></div><span class="pill">waiting ' + ago(q.asked_at) + '</span></div>' +
+      esc(q.text) + '<div class="acts">' + acts + '</div></div>';
+  }).join('');
+
+  if (!open.length) {
+    html = '<p class="muted">Queue is empty.' +
+      (S.isTutor ? ' Keep teaching - the room still has value to watch.' : '') + '</p>';
+  }
+  if (done.length) {
+    html += '<h2 style="margin:16px 0 8px;font-size:13px;color:var(--dim)">RECENTLY ANSWERED</h2>' +
+      done.map(function (q) {
+        return '<div class="q done"><div class="head"><span class="bounty">' + q.bounty +
+          ' cr</span><b>' + esc(q.name) + '</b></div>' + esc(q.text) +
+          '<div class="ans">&#10003; ' + esc(q.answer || '') + '</div></div>';
+      }).join('');
+  }
+  $('paneQ').innerHTML = html;
+
+  Array.prototype.forEach.call($('paneQ').querySelectorAll('[data-ans]'), function (b) {
+    b.onclick = async function () {
+      const note = $('paneQ').querySelector('[data-note="' + b.dataset.ans + '"]');
+      b.disabled = true;
+      await api('answer', { uid: S.me.uid, room: S.roomId, qid: b.dataset.ans,
+                            text: note ? note.value : '' });
+      blurAll();
+      poll();
+    };
+  });
+  Array.prototype.forEach.call($('paneQ').querySelectorAll('[data-boost]'), function (b) {
+    b.onclick = async function () {
+      await api('boost', { uid: S.me.uid, room: S.roomId, qid: b.dataset.boost, amount: 10 });
+      blurAll();
+      poll();
+    };
+  });
+  Array.prototype.forEach.call($('paneQ').querySelectorAll('[data-wd]'), function (b) {
+    b.onclick = async function () {
+      await api('withdraw', { uid: S.me.uid, room: S.roomId, qid: b.dataset.wd });
+      blurAll();
+      poll();
+    };
+  });
+}
+
+function renderChat() {
+  const pane = $('paneC');
+  const atBottom = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 60;
+  pane.innerHTML = S.chat.map(function (m) {
+    if (m.k === 'chat') {
+      return '<div class="msg"><span class="who' + (m.tutor ? ' tutor' : '') + '">' +
+        esc(m.name) + '</span> ' + esc(m.text) + '</div>';
+    }
+    return '<div class="msg ' + (m.k === 'evt' ? 'evt' : 'sys') + '">' + esc(m.text) + '</div>';
+  }).join('');
+  if (atBottom) pane.scrollTop = pane.scrollHeight;
+}
+
+// ------------------------------------------------------------------ actions
+$('btnAsk').onclick = async function () {
+  const text = $('qText').value.trim();
+  if (!text) return;
+  const out = await api('ask', {
+    uid: S.me.uid, room: S.roomId, text: text,
+    bounty: parseInt($('qBounty').value || '0', 10)
+  });
+  $('askErr').textContent = out.error || '';
+  if (!out.error) { $('qText').value = ''; poll(); }
+};
+$('btnSend').onclick = async function () {
+  const text = $('cText').value.trim();
+  if (!text) return;
+  $('cText').value = '';
+  await api('chat', { uid: S.me.uid, room: S.roomId, text: text });
+  poll();
+};
+$('cText').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') $('btnSend').click();
+});
+$('qText').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('btnAsk').click();
+});
+</script>
+</body>
+</html>
