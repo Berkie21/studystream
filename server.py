@@ -11,6 +11,7 @@ Run:  python3 server.py        then open http://localhost:8765
 import json
 import os
 import random
+import re
 import threading
 import time
 import uuid
@@ -25,13 +26,118 @@ START_CREDITS = 500       # demo wallet
 MAX_EVENTS = 400          # per-room ring buffer
 VIEWER_TIMEOUT = 20.0     # seconds without a poll before a viewer is dropped
 
+# Who may go live. Set these in the host's environment (on Render:
+# Settings -> Environment). OWNER_KEY unlocks the host controls; TUTOR_CODES is
+# a comma-separated list of invite codes you hand to people you have vetted.
+OWNER_KEY = os.environ.get("OWNER_KEY") or uuid.uuid4().hex[:10]
+OWNER_KEY_SET = bool(os.environ.get("OWNER_KEY"))
+TUTOR_CODES = {c.strip() for c in os.environ.get("TUTOR_CODES", "").split(",") if c.strip()}
+
 LOCK = threading.Lock()
 USERS = {}                # uid -> user
 ROOMS = {}                # rid -> room
+PENDING = {}              # uid -> people asking the host for permission to stream
 
 
 def now():
     return time.time()
+
+
+# ------------------------------------------------------------------ moderation
+#
+# Three levels, because "bad words" and "cruelty" are not the same problem:
+#   mask   - ordinary swearing. The message still posts, the word is starred out.
+#   block  - aimed at hurting someone else. The message never posts.
+#   flag   - someone sounding like they are struggling. It posts (silencing a
+#            person in distress helps nobody) but the host is told quietly and
+#            the sender gets a kind note.
+#
+# This is a word list, which is the weakest kind of filter: someone determined
+# to get round it will. It stops casual abuse, not a committed troll. Real
+# platforms pair a list like this with human moderators and a report button.
+
+MASK_WORDS = [
+    "fuck", "shit", "bitch", "bastard", "asshole", "dickhead", "prick",
+    "cunt", "wanker", "bollocks", "twat", "slut", "whore", "piss", "crap",
+]
+
+# Add a maintained slur list here (e.g. the LDNOOBW list on GitHub) before
+# putting this in front of real students. Deliberately empty, not an oversight.
+SLUR_WORDS = []
+
+BLOCK_PATTERNS = [
+    r"\bk+y+s+\b",
+    r"\bkill\s*(your\s*self|urself|yrself)\b",
+    r"\b(go|just)\s+die\b",
+    r"\byou\s+should\s+(die|kill)\b",
+    r"\bnobody\s+(likes|wants)\s+you\b",
+    r"\bno\s*one\s+(likes|wants)\s+you\b",
+    r"\b(you'?re|you\s+are|ur)\s+(so\s+|such\s+an?\s+|an?\s+|just\s+an?\s+)?"
+    r"(stupid|dumb|retard\w*|idiot|worthless|pathetic|useless|trash|garbage|loser|ugly|fat)\b",
+    r"\bi'?ll\s+(hurt|kill|beat)\s+you\b",
+    r"\bi\s+will\s+(hurt|kill|beat)\s+you\b",
+    r"\bshut\s+up\s+(stupid|idiot|loser)\b",
+]
+
+CONCERN_PATTERNS = [
+    r"\bi\s+(want|wanna|need)\s+to\s+die\b",
+    r"\bi\s+(want|wanna)\s+to\s+kill\s+my\s*self\b",
+    r"\bkill\s+my\s*self\b",
+    r"\bi\s+hate\s+my\s*self\b",
+    r"\bend\s+it\s+all\b",
+    r"\bno\s+reason\s+to\s+live\b",
+    r"\bi'?m\s+worthless\b",
+]
+
+CONCERN_NOTE = ("That sounded like a rough moment, and it was posted as written. "
+                "If it was more than exam stress, please talk to someone you "
+                "trust, or your university's counselling service.")
+
+_LEET = {"a": "[a@4]", "b": "[b8]", "e": "[e3]", "g": "[g9]", "i": "[i1!|]",
+         "l": "[l1|]", "o": "[o0]", "s": "[s5$]", "t": "[t7]"}
+
+
+def _fuzzy(word):
+    """f-u-c-k also catches fuuuck, f@ck, sh1t: one char class per letter, repeatable."""
+    return "".join(_LEET.get(c, re.escape(c)) + "+" for c in word)
+
+
+# Trailing suffixes so "fucking", "shitty" and "bitches" are caught too.
+_SUFFIX = r"(?:ing|in|ed|er|ers|es|s|y|ty|head)?"
+_MASK_RE = [re.compile(r"\b(" + _fuzzy(w) + _SUFFIX + r")\b", re.I)
+            for w in MASK_WORDS + SLUR_WORDS]
+_BLOCK_RE = [re.compile(p, re.I) for p in BLOCK_PATTERNS]
+_CONCERN_RE = [re.compile(p, re.I) for p in CONCERN_PATTERNS]
+
+
+def moderate(text):
+    """-> {action: allow|mask|block|flag, text, reason}. Concern wins over block
+    so 'I want to kill myself' is never treated as an attack on someone else."""
+    if not text:
+        return {"action": "allow", "text": text, "reason": ""}
+    flat = re.sub(r"[^a-z0-9\s']", " ", text.lower())
+    flat = re.sub(r"\s+", " ", flat)
+
+    concerned = any(r.search(flat) for r in _CONCERN_RE)
+
+    if not concerned:
+        for r in _BLOCK_RE:
+            if r.search(flat):
+                return {"action": "block", "text": text,
+                        "reason": "That reads as aimed at hurting someone, so it "
+                                  "was not posted. Disagree with the answer, not "
+                                  "the person."}
+
+    cleaned, masked = text, False
+    for r in _MASK_RE:
+        cleaned, n = r.subn(lambda m: m.group(0)[0] + "*" * (len(m.group(0)) - 1), cleaned)
+        masked = masked or n > 0
+
+    if concerned:
+        return {"action": "flag", "text": cleaned, "reason": CONCERN_NOTE}
+    if masked:
+        return {"action": "mask", "text": cleaned, "reason": "Language filtered."}
+    return {"action": "allow", "text": cleaned, "reason": ""}
 
 
 def nid(prefix):
@@ -43,7 +149,9 @@ def nid(prefix):
 def make_user(name, credits=START_CREDITS):
     uid = nid("u_")
     USERS[uid] = {"uid": uid, "name": name, "credits": credits,
-                  "earned": 0, "spent": 0, "answered": 0}
+                  "earned": 0, "spent": 0, "answered": 0,
+                  "can_stream": False,   # nobody may go live until the host says so
+                  "is_owner": False}
     return USERS[uid]
 
 
@@ -112,8 +220,11 @@ def room_public(room):
 
 def h_signin(d):
     name = (d.get("name") or "").strip()[:24] or "Anon"
-    u = make_user(name)
-    return {"me": u}
+    m = moderate(name)
+    if m["action"] == "block":
+        return {"error": "Please pick a different name."}
+    u = make_user(m["text"])
+    return {"me": u, "owner_key_set": OWNER_KEY_SET}
 
 
 def h_me(d):
@@ -133,6 +244,14 @@ def h_create(d):
     u = USERS.get(d.get("uid"))
     if not u:
         return {"error": "unknown user"}
+    if not u.get("can_stream"):
+        return {"error": "You need the host's permission to go live. "
+                         "Enter a tutor code, or ask the host to approve you."}
+    title = moderate((d.get("title") or "Study session"))
+    subject = moderate((d.get("subject") or "General"))
+    if "block" in (title["action"], subject["action"]):
+        return {"error": "Please reword the session title."}
+    d = dict(d, title=title["text"], subject=subject["text"])
     rid = nid("r_")
     ROOMS[rid] = {
         "id": rid,
@@ -182,8 +301,14 @@ def h_chat(d):
     text = (d.get("text") or "").strip()[:400]
     if not room or not u or not text:
         return {"error": "bad chat"}
-    push(room, {"type": "chat", "uid": u["uid"], "name": u["name"], "text": text,
+    m = moderate(text)
+    if m["action"] == "block":
+        return {"error": m["reason"]}
+    push(room, {"type": "chat", "uid": u["uid"], "name": u["name"], "text": m["text"],
                 "tutor": u["uid"] == room["tutor"]["uid"]})
+    if m["action"] == "flag":
+        flag_to_host(room, u, m["text"])
+        return {"ok": True, "notice": m["reason"]}
     return {"ok": True}
 
 
@@ -193,6 +318,10 @@ def h_ask(d):
     text = (d.get("text") or "").strip()[:600]
     if not room or not u or not text:
         return {"error": "bad question"}
+    m = moderate(text)
+    if m["action"] == "block":
+        return {"error": m["reason"]}
+    text = m["text"]
     try:
         bounty = int(d.get("bounty") or 0)
     except (TypeError, ValueError):
@@ -207,6 +336,9 @@ def h_ask(d):
          "answered_at": None, "answer": None}
     room["questions"].append(q)
     push(room, {"type": "question", "q": q})
+    if m["action"] == "flag":
+        flag_to_host(room, u, text)
+        return {"ok": True, "me": u, "notice": m["reason"]}
     return {"ok": True, "me": u}
 
 
@@ -314,6 +446,90 @@ def h_end(d):
     return {"ok": True}
 
 
+def flag_to_host(room, user, text):
+    """Tell the room's tutor, and nobody else, that someone may be struggling."""
+    push(room, {"type": "flag", "private_to": room["tutor"]["uid"],
+                "name": user["name"], "text": text})
+
+
+def h_claim_owner(d):
+    """The host proves who they are with OWNER_KEY from the environment."""
+    u = USERS.get(d.get("uid"))
+    if not u:
+        return {"error": "unknown user"}
+    if (d.get("key") or "").strip() != OWNER_KEY:
+        return {"error": "That host key is not right."}
+    u["is_owner"] = True
+    u["can_stream"] = True
+    return {"ok": True, "me": u}
+
+
+def h_claim_tutor(d):
+    """A vetted tutor unlocks streaming with a code the host gave them."""
+    u = USERS.get(d.get("uid"))
+    if not u:
+        return {"error": "unknown user"}
+    code = (d.get("code") or "").strip()
+    if code and code in TUTOR_CODES:
+        u["can_stream"] = True
+        PENDING.pop(u["uid"], None)
+        return {"ok": True, "me": u}
+    return {"error": "That code is not valid."}
+
+
+def h_request_stream(d):
+    """No code? Ask the host, who sees the request in their host panel."""
+    u = USERS.get(d.get("uid"))
+    if not u:
+        return {"error": "unknown user"}
+    if u.get("can_stream"):
+        return {"ok": True, "me": u}
+    note = moderate((d.get("note") or "").strip()[:200])
+    if note["action"] == "block":
+        return {"error": "Please reword your request."}
+    PENDING[u["uid"]] = {"uid": u["uid"], "name": u["name"],
+                         "note": note["text"], "at": now()}
+    return {"ok": True, "waiting": True}
+
+
+def h_decide(d):
+    """Host approves or denies someone, or takes permission back."""
+    owner = USERS.get(d.get("uid"))
+    if not owner or not owner.get("is_owner"):
+        return {"error": "Only the host can do that."}
+    t = USERS.get(d.get("target"))
+    if not t:
+        return {"error": "no such person"}
+    if d.get("approve"):
+        t["can_stream"] = True
+    else:
+        t["can_stream"] = False
+        for rid, room in list(ROOMS.items()):      # revoking also ends their stream
+            if room["tutor"]["uid"] == t["uid"] and room["live"]:
+                h_end({"uid": t["uid"], "room": rid})
+    PENDING.pop(t["uid"], None)
+    return {"ok": True, "pending": sorted(PENDING.values(), key=lambda x: x["at"]),
+            "live_tutors": live_tutors()}
+
+
+def live_tutors():
+    out = []
+    for room in ROOMS.values():
+        if room["live"]:
+            out.append({"uid": room["tutor"]["uid"], "name": room["tutor"]["name"],
+                        "room": room["id"], "title": room["title"]})
+    return out
+
+
+def h_host_state(d):
+    owner = USERS.get(d.get("uid"))
+    if not owner or not owner.get("is_owner"):
+        return {"error": "Only the host can do that."}
+    return {"pending": sorted(PENDING.values(), key=lambda x: x["at"]),
+            "live_tutors": live_tutors(),
+            "codes": sorted(TUTOR_CODES)}
+
+
 def h_signal(d):
     """Relay WebRTC offers/answers/ICE candidates between two people in a room."""
     room = ROOMS.get(d.get("room"))
@@ -371,6 +587,9 @@ ACTIONS = {
     "join": h_join, "leave": h_leave, "chat": h_chat, "ask": h_ask,
     "boost": h_boost, "withdraw": h_withdraw, "answer": h_answer, "tip": h_tip,
     "end": h_end, "signal": h_signal, "simulate": h_simulate,
+    "claim_owner": h_claim_owner, "claim_tutor": h_claim_tutor,
+    "request_stream": h_request_stream, "decide": h_decide,
+    "host_state": h_host_state,
 }
 
 
@@ -385,6 +604,8 @@ def h_state(uid, rid, since):
         if ev["seq"] <= since:
             continue
         if ev["type"] == "signal" and ev.get("to") not in (uid, None):
+            continue
+        if ev.get("private_to") and ev["private_to"] != uid:
             continue
         evs.append(ev)
     return {"seq": room["seq"], "events": evs, "room": room_public(room),
@@ -454,5 +675,14 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     # 0.0.0.0 so a host like Render can route traffic in; locally this still
     # answers on http://localhost:PORT. Render sets $PORT itself.
-    print("StudyStream prototype listening on port %d" % PORT)
+    # flush=True or these sit in a buffer and never reach the host's log view
+    print("StudyStream prototype listening on port %d" % PORT, flush=True)
+    if TUTOR_CODES:
+        print("Tutor codes active: %d" % len(TUTOR_CODES), flush=True)
+    else:
+        print("No TUTOR_CODES set: nobody can go live except via host approval.", flush=True)
+    if OWNER_KEY_SET:
+        print("Host key: taken from OWNER_KEY.", flush=True)
+    else:
+        print("Host key (set OWNER_KEY to keep one across restarts): %s" % OWNER_KEY, flush=True)
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()

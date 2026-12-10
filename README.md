@@ -59,6 +59,60 @@ firewalls. That is the main infrastructure cost of this idea.
 
 ---
 
+## Who can stream, and what gets filtered
+
+### Permission to go live
+
+Anyone can watch, chat and ask questions. **Nobody can stream until the host says
+so.** There are two ways in:
+
+- **Tutor codes.** Set `TUTOR_CODES` where the server runs to a comma-separated
+  list, e.g. `calc-tutor-1,chem-tutor-2`. Give one code to each person you have
+  vetted; they enter it once and can go live. Codes live in the environment, so
+  they survive restarts.
+- **Live approval.** Anyone can press "Request permission" with a short note. The
+  host sees it in the host panel and clicks Approve or Deny. Approvals granted
+  this way are lost on restart, because nothing is stored on disk.
+
+The host unlocks their panel with the key in `OWNER_KEY`. If you do not set one,
+the server generates a random key and prints it in the log at startup. The panel
+lists who is waiting, who is live, and a **Revoke & end stream** button that both
+takes permission away and cuts that person's stream immediately.
+
+Set both where the server runs. On Render: your service -> Settings ->
+Environment -> Add environment variable.
+
+| Variable | Example | What it does |
+|---|---|---|
+| `OWNER_KEY` | a long random string | Unlocks the host panel |
+| `TUTOR_CODES` | `calc-1,chem-2` | Invite codes that let someone go live |
+
+### The content filter
+
+Every name, room title, chat message and question passes through `moderate()` in
+`server.py`. It works at three levels, because swearing and cruelty are not the
+same problem:
+
+| Level | What it catches | What happens |
+|---|---|---|
+| **mask** | ordinary swearing | Message posts, the word is starred out: `f****** confusing` |
+| **block** | aimed at a person: "kys", "you're an idiot", threats | Message never posts; sender is told why. A blocked question costs no credits |
+| **flag** | someone who sounds like they are struggling: "I want to kill myself" | Message posts, the sender gets a kind note, and **only the tutor** is told privately |
+
+Blocking is deliberately about *targets*, not topics: "this question is stupid"
+posts fine, "you are stupid" does not. Flagged messages are not treated as abuse
+and are not deleted, because silencing someone in distress helps nobody.
+
+**Be honest about this in your presentation:** a word list is the weakest kind of
+filter. It handles casual nastiness and typo-dodges like `sh1t` and `fuuuck`, and
+anyone determined to get around it will. There is a `SLUR_WORDS` list in
+`server.py` left deliberately empty - drop in a maintained list (the "LDNOOBW"
+list on GitHub is the usual one) before this goes near real students. Real
+platforms run a filter like this *plus* human moderators *plus* a report button.
+What you have is the first of those three.
+
+---
+
 ## Putting it online
 
 The prototype runs on your machine at `localhost`, which only you can reach. To

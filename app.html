@@ -107,6 +107,7 @@
   <div class="pill" id="whoami"></div>
   <div class="grow"></div>
   <div class="wallet" id="wallet" style="display:none"></div>
+  <button class="ghost sm" id="btnHost" style="display:none">Host</button>
   <button class="ghost sm" id="btnLobby" style="display:none">&larr; All rooms</button>
 </header>
 
@@ -132,6 +133,41 @@
     <h1 style="margin:0">Live now</h1>
     <div class="grow"></div>
     <button id="btnGoLive">Go live as a tutor</button>
+  </div>
+
+  <div class="card" id="hostLogin" style="display:none;margin-bottom:18px">
+    <h2>Host sign-in</h2>
+    <p class="muted">The host key is set as OWNER_KEY where the server runs. If you
+      did not set one, it is printed in the server log at startup.</p>
+    <div class="row" style="margin-top:10px">
+      <input id="hKey" type="password" placeholder="host key" autocomplete="off">
+      <button class="sm" id="btnHostKey">Unlock</button>
+    </div>
+    <div class="err" id="hostErr"></div>
+  </div>
+
+  <div class="card" id="hostPanel" style="display:none;margin-bottom:18px">
+    <h2>Host controls</h2>
+    <div id="hostBody"></div>
+  </div>
+
+  <div class="card" id="accessPanel" style="display:none;margin-bottom:18px">
+    <h2>Permission to go live</h2>
+    <p class="muted">Anyone can watch, chat and ask questions. Streaming is limited
+      to people the host has approved.</p>
+    <label for="tCode">If you have a tutor code</label>
+    <div class="row">
+      <input id="tCode" placeholder="code from the host" maxlength="40">
+      <button class="sm" id="btnCode">Unlock</button>
+    </div>
+    <label for="tNote">Or ask the host to approve you</label>
+    <textarea id="tNote" placeholder="Who you are and what you would teach" maxlength="200"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="sm ghost" id="btnReq">Request permission</button>
+      <button class="sm ghost" id="btnCancelAccess">Cancel</button>
+    </div>
+    <div class="err" id="accessErr"></div>
+    <p class="muted" id="accessOk" style="display:none"></p>
   </div>
 
   <div class="card" id="goLiveForm" style="display:none;margin-bottom:18px">
@@ -267,6 +303,7 @@ $('btnSignin').onclick = async function () {
   const out = await api('signin', { name: name });
   S.me = out.me;
   renderWallet();
+  show($('btnHost'), true);
   gotoLobby();
 };
 $('name').addEventListener('keydown', function (e) {
@@ -285,6 +322,20 @@ function gotoLobby() {
 $('btnLobby').onclick = gotoLobby;
 
 async function refreshLobby() {
+  if (S.me) {                       // picks up a host approval without a reload
+    const me = await api('me', { uid: S.me.uid });
+    if (me.me) {
+      const was = S.me.can_stream;
+      S.me = me.me; renderWallet();
+      show($('btnHost'), true);
+      if (S.me.is_owner) { show($('hostPanel'), true); refreshHost(); }
+      if (!was && S.me.can_stream) {
+        show($('accessPanel'), false);
+        $('accessOk').textContent = '';
+        show($('goLiveForm'), true);
+      }
+    }
+  }
   const out = await (await fetch('/api/rooms')).json();
   const list = $('roomList');
   list.innerHTML = (out.rooms || []).map(function (r) {
@@ -307,8 +358,91 @@ async function refreshLobby() {
   });
 }
 
-$('btnGoLive').onclick = function () { show($('goLiveForm'), true); };
+$('btnGoLive').onclick = function () {
+  if (S.me && S.me.can_stream) { show($('goLiveForm'), true); show($('accessPanel'), false); }
+  else { show($('accessPanel'), true); show($('goLiveForm'), false); }
+};
 $('btnCancelLive').onclick = function () { show($('goLiveForm'), false); };
+$('btnCancelAccess').onclick = function () { show($('accessPanel'), false); };
+
+$('btnCode').onclick = async function () {
+  const out = await api('claim_tutor', { uid: S.me.uid, code: $('tCode').value });
+  $('accessErr').textContent = out.error || '';
+  if (!out.error) {
+    S.me = out.me; renderWallet();
+    show($('accessPanel'), false); show($('goLiveForm'), true);
+  }
+};
+$('btnReq').onclick = async function () {
+  const out = await api('request_stream', { uid: S.me.uid, note: $('tNote').value });
+  $('accessErr').textContent = out.error || '';
+  if (!out.error) {
+    show($('accessOk'), true);
+    $('accessOk').textContent = 'Request sent. Leave this page open - the Go live ' +
+      'button unlocks by itself once the host approves you.';
+  }
+};
+
+// ----------------------------------------------------------- host controls
+$('btnHost').onclick = function () {
+  if (S.me && S.me.is_owner) { show($('hostPanel'), true); refreshHost(); }
+  else show($('hostLogin'), !($('hostLogin').style.display === ''));
+};
+$('btnHostKey').onclick = async function () {
+  const out = await api('claim_owner', { uid: S.me.uid, key: $('hKey').value });
+  $('hostErr').textContent = out.error || '';
+  $('hKey').value = '';
+  if (!out.error) {
+    S.me = out.me; renderWallet();
+    show($('hostLogin'), false); show($('hostPanel'), true);
+    refreshHost();
+  }
+};
+
+async function refreshHost() {
+  if (!S.me || !S.me.is_owner) return;
+  const out = await api('host_state', { uid: S.me.uid });
+  if (out.error) return;
+  let html = '';
+  html += '<h3 style="font-size:13px;color:var(--dim);margin:0 0 8px">WAITING FOR APPROVAL</h3>';
+  html += (out.pending || []).length
+    ? out.pending.map(function (p) {
+        return '<div class="q"><div class="head"><b>' + esc(p.name) + '</b></div>' +
+          (p.note ? esc(p.note) : '<span class="muted">no message</span>') +
+          '<div class="acts"><button class="sm" data-ok="' + p.uid + '">Approve</button>' +
+          '<button class="sm ghost" data-no="' + p.uid + '">Deny</button></div></div>';
+      }).join('')
+    : '<p class="muted">Nobody waiting.</p>';
+  html += '<h3 style="font-size:13px;color:var(--dim);margin:16px 0 8px">LIVE NOW</h3>';
+  html += (out.live_tutors || []).length
+    ? out.live_tutors.map(function (t) {
+        return '<div class="q"><div class="head"><b>' + esc(t.name) + '</b>' +
+          '<div class="grow"></div><span class="pill">' + esc(t.title) + '</span></div>' +
+          '<div class="acts"><button class="sm ghost" data-no="' + t.uid +
+          '">Revoke &amp; end stream</button></div></div>';
+      }).join('')
+    : '<p class="muted">Nobody streaming.</p>';
+  if ((out.codes || []).length) {
+    html += '<p class="muted" style="margin-top:14px">Tutor codes in use: ' +
+      out.codes.length + '. Set them in TUTOR_CODES where the server runs.</p>';
+  } else {
+    html += '<p class="muted" style="margin-top:14px">No tutor codes set. Approve ' +
+      'people here, or set TUTOR_CODES so approvals survive a restart.</p>';
+  }
+  $('hostBody').innerHTML = html;
+  Array.prototype.forEach.call($('hostBody').querySelectorAll('[data-ok]'), function (b) {
+    b.onclick = async function () {
+      await api('decide', { uid: S.me.uid, target: b.dataset.ok, approve: true });
+      refreshHost();
+    };
+  });
+  Array.prototype.forEach.call($('hostBody').querySelectorAll('[data-no]'), function (b) {
+    b.onclick = async function () {
+      await api('decide', { uid: S.me.uid, target: b.dataset.no, approve: false });
+      refreshHost();
+    };
+  });
+}
 $('btnCreate').onclick = async function () {
   const out = await api('create', {
     uid: S.me.uid,
@@ -411,6 +545,9 @@ function handleEvent(ev) {
     S.chat.push({ k: 'evt', text: ev.tutor + ' answered ' + ev.q.name +
                                   "'s question - earned " + ev.net + ' cr' });
     if (S.tab !== 'q') setTab('q');
+  } else if (ev.type === 'flag') {
+    S.chat.push({ k: 'evt', text: 'Only you can see this: ' + ev.name +
+      ' wrote something that sounded like they are struggling. Worth checking on them.' });
   } else if (ev.type === 'tip') {
     S.chat.push({ k: 'evt', text: ev.name + ' tipped ' + ev.amount + ' cr' });
   } else if (ev.type === 'withdrawn') {
@@ -649,13 +786,19 @@ $('btnAsk').onclick = async function () {
     bounty: parseInt($('qBounty').value || '0', 10)
   });
   $('askErr').textContent = out.error || '';
-  if (!out.error) { $('qText').value = ''; poll(); }
+  if (!out.error) {
+    $('qText').value = '';
+    if (out.notice) S.chat.push({ k: 'evt', text: out.notice });
+    poll();
+  }
 };
 $('btnSend').onclick = async function () {
   const text = $('cText').value.trim();
   if (!text) return;
   $('cText').value = '';
-  await api('chat', { uid: S.me.uid, room: S.roomId, text: text });
+  const out = await api('chat', { uid: S.me.uid, room: S.roomId, text: text });
+  if (out.error) S.chat.push({ k: 'sys', text: out.error });
+  if (out.notice) S.chat.push({ k: 'evt', text: out.notice });
   poll();
 };
 $('cText').addEventListener('keydown', function (e) {
