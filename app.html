@@ -117,6 +117,31 @@
   .err{color:#b3261e;font-size:13px;margin-top:8px;min-height:18px}
   .row{display:flex;gap:8px;align-items:center}
   .pill{font-size:11px;color:var(--dim)}
+
+  .badge{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.05em;
+         text-transform:uppercase;padding:2px 7px;border-radius:999px;border:1px solid}
+  .badge.ok{background:#eaf7f1;color:var(--good);border-color:#bfe3d3}
+  .badge.claim{background:var(--panel2);color:var(--dim);border-color:var(--line)}
+  .badge.gold{background:#fff6dd;color:#8A5A00;border-color:#f3dfa5}
+  .cred{border-left:2px solid var(--gold);padding:1px 0 1px 10px;margin:9px 0}
+  .cred b{display:block}
+  .modal{position:fixed;inset:0;background:#1e1a1b99;display:flex;align-items:flex-start;
+         justify-content:center;padding:6vh 16px;z-index:80;overflow:auto}
+  .modal .box{background:var(--panel);border-radius:16px;max-width:580px;width:100%;
+              padding:22px;box-shadow:0 20px 60px rgba(30,20,20,.3)}
+  .pricebox{background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+            padding:10px 12px;font-size:13px;margin-top:10px}
+  .pricebox b{font-size:17px}
+  .stars{display:inline-flex;gap:0}
+  .stars button{background:none;color:var(--dim);padding:0 2px;font-size:17px;font-weight:400}
+  .stars button:hover{color:var(--accent2);filter:none}
+  .ratecard{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+  .ratecard td,.ratecard th{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line)}
+  .ratecard th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--dim)}
+  .credrow{display:grid;grid-template-columns:1fr 1fr .6fr;gap:8px}
+  @media(max-width:620px){.credrow{grid-template-columns:1fr}}
+  .credbox{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;
+           background:var(--panel2)}
 </style>
 </head>
 <body>
@@ -162,6 +187,8 @@
   <div class="row" style="margin-bottom:16px">
     <h1 style="margin:0">Live now</h1>
     <div class="grow"></div>
+    <button class="ghost" id="btnRates">Question prices</button>
+    <button class="ghost" id="btnApplyOpen">Apply to teach</button>
     <button id="btnGoLive">Go live as a tutor</button>
   </div>
 
@@ -200,14 +227,71 @@
     <p class="muted" id="accessOk" style="display:none"></p>
   </div>
 
+  <!-- Applications. A new platform has no reviews, so credentials are what a
+       student has to go on. Everything here is labelled claimed until the host
+       says otherwise. -->
+  <div class="card" id="applyForm" style="display:none;margin-bottom:18px">
+    <h2>Apply to teach</h2>
+    <p class="muted">Nobody here has reviews yet, so this is what students go on
+      instead: what you have studied and what you have already taught. It all
+      shows on your profile marked <span class="badge claim">claimed</span> until
+      the host sees evidence and marks it <span class="badge ok">verified</span>.
+      This is not a background check and the app never pretends it is.</p>
+    <div id="applyState"></div>
+    <label for="aSchool">School or university *</label>
+    <input id="aSchool" placeholder="University of Guelph" maxlength="80">
+    <div class="credrow">
+      <div><label for="aProgram">Program</label>
+        <input id="aProgram" placeholder="BSc Chemistry" maxlength="80"></div>
+      <div><label for="aYear">Year</label>
+        <input id="aYear" placeholder="4th year" maxlength="20"></div>
+      <div><label for="aHours">Hours taught</label>
+        <input id="aHours" type="number" min="0" max="20000" value="0"></div>
+    </div>
+    <label for="aTeaches">Subjects you would teach * (comma separated)</label>
+    <input id="aTeaches" placeholder="Organic Chemistry, Biochemistry" maxlength="200">
+    <div class="pricebox" id="aPrice" style="display:none"></div>
+    <label>Credentials * - degrees, TA work, tutoring jobs, course grades</label>
+    <div id="credList"></div>
+    <button class="sm ghost" id="btnAddCred">+ Add another credential</button>
+    <label for="aResume">Or paste a resume / CV as text</label>
+    <textarea id="aResume" maxlength="4000"
+      placeholder="Plain text only. Leave out your address and phone number - nobody here needs them."></textarea>
+    <label for="aLinks">Links, one per line (LinkedIn, department page, portfolio)</label>
+    <textarea id="aLinks" maxlength="800" placeholder="https://..."></textarea>
+    <label for="aPitch">Why a student should pick you</label>
+    <textarea id="aPitch" maxlength="600"
+      placeholder="One honest paragraph. What you are good at explaining."></textarea>
+    <div class="err" id="applyErr"></div>
+    <div class="row" style="margin-top:6px">
+      <button id="btnApplySend">Send application</button>
+      <button class="ghost" id="btnApplyCancel">Cancel</button>
+    </div>
+  </div>
+
+  <div class="card" id="rateCard" style="display:none;margin-bottom:18px">
+    <h2>What a question costs</h2>
+    <p class="muted">Every room has a minimum bounty, and it is not one flat
+      number. It is built from the subject, how many approved tutors can teach
+      it, how many questions are already waiting, and whether it is exam season.
+      The whole premium goes to the tutor: the platform takes 20% of the
+      <em>base</em> price and nothing at all of the premium, so a scarce subject
+      pays the person who turned up for it.</p>
+    <div id="rateBody"></div>
+  </div>
+
   <div class="card" id="goLiveForm" style="display:none;margin-bottom:18px">
     <h2>Start a session</h2>
     <label for="rTitle">What are you covering?</label>
     <input id="rTitle" placeholder="AP Calc BC - derivatives &amp; chain rule" maxlength="80">
     <label for="rSubject">Subject</label>
     <input id="rSubject" placeholder="Calculus" maxlength="40">
-    <label for="rRate">Minimum bounty per question (credits)</label>
+    <div class="pricebox" id="livePrice">Type a subject to see what the platform
+      prices it at.</div>
+    <label for="rRate">Your minimum per question (credits)</label>
     <input id="rRate" type="number" value="10" min="1" max="500">
+    <p class="pill" id="rateNote">You can charge above the floor. You cannot
+      charge below it - that is what stops a race to the bottom.</p>
     <div class="err" id="createErr"></div>
     <div class="row" style="margin-top:6px">
       <button id="btnCreate">Go live</button>
@@ -219,6 +303,10 @@
   <p class="muted" id="emptyNote" style="display:none">
     Nobody is live. Start a session yourself, then open this page in a second
     browser tab to join as a student.</p>
+</div>
+
+<div class="modal" id="profModal" style="display:none">
+  <div class="box" id="profBody"></div>
 </div>
 
 <!-- -------------------------------------------------------------- room -->
@@ -319,6 +407,142 @@ const S = {
 // see README - that bandwidth bill is the main cost driver of this idea.
 const RTC_CONF = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
 
+// ------------------------------------------- credentials, prices, profiles
+//
+// Three different kinds of claim live in this UI and they are never mixed:
+//   claimed    typed by the tutor on their application
+//   verified   the host saw evidence and said so
+//   measured   counted by this server: sessions, minutes, answers, ratings
+// The badges below exist so a student can tell which is which at a glance.
+
+const CRED_KINDS = { degree: 'Degree or program', course: 'Course grade',
+  ta: 'TA or lab demonstrator', job: 'Tutoring or teaching job',
+  cert: 'Certificate or training', award: 'Award', other: 'Other' };
+
+function tutorBadges(t) {
+  t = t || {};
+  let b = '';
+  if (t.verified) b += '<span class="badge ok">verified</span> ';
+  else if (t.creds) b += '<span class="badge claim">' + t.creds + ' claimed</span> ';
+  if (t.rating) b += '<span class="badge gold">' + t.rating.toFixed(1) +
+    '&#9733; ' + t.rating_n + '</span> ';
+  const h = [];
+  if (t.sessions) h.push(t.sessions + (t.sessions > 1 ? ' sessions' : ' session'));
+  if (t.minutes >= 1) h.push(Math.round(t.minutes) + ' min taught here');
+  if (t.answered) h.push(t.answered + ' answered');
+  if (!h.length && t.claimed_hours) h.push(t.claimed_hours + ' h claimed off-platform');
+  if (!h.length) h.push('new here');
+  return { badges: b, hist: h.join(' &middot; ') };
+}
+
+function priceLine(p) {
+  return '<b>' + p.min + ' cr</b> minimum per question' +
+    (p.subject ? ' &middot; ' + esc(p.subject) : '') +
+    '<div class="muted" style="margin-top:4px">' + esc(p.why) + '</div>' +
+    '<div class="muted">Platform fee ' + p.fee_pct + '%, so the tutor keeps ' +
+    (100 - p.fee_pct) + '%' +
+    (p.mult > 1.001 ? ' - the whole x' + p.mult.toFixed(2) +
+      ' premium goes to them, not the platform' : '') + '.</div>';
+}
+
+function credBox(c) {
+  c = c || {};
+  const opts = Object.keys(CRED_KINDS).map(function (k) {
+    return '<option value="' + k + '"' + (c.kind === k ? ' selected' : '') + '>' +
+      CRED_KINDS[k] + '</option>';
+  }).join('');
+  return '<div class="credbox">' +
+    '<div class="credrow"><select class="cKind">' + opts + '</select>' +
+    '<input class="cOrg" placeholder="Where" maxlength="70" value="' + esc(c.org || '') + '">' +
+    '<input class="cYear" placeholder="Year" maxlength="9" value="' + esc(c.year || '') + '"></div>' +
+    '<input class="cTitle" style="margin-top:8px" maxlength="90" value="' + esc(c.title || '') +
+    '" placeholder="What it is, e.g. Teaching assistant, CHEM*2700">' +
+    '<input class="cDetail" style="margin-top:8px" maxlength="200" value="' + esc(c.detail || '') +
+    '" placeholder="One line of detail (optional)">' +
+    '<div class="row" style="margin-top:6px"><div class="grow"></div>' +
+    '<button class="sm ghost cDel">Remove</button></div></div>';
+}
+
+function wireCredDel() {
+  Array.prototype.forEach.call($('credList').querySelectorAll('.cDel'), function (b) {
+    b.onclick = function () {
+      if ($('credList').children.length > 1) b.closest('.credbox').remove();
+    };
+  });
+}
+
+function renderCreds(list) {
+  if (!list || !list.length) list = [{}];
+  $('credList').innerHTML = list.map(credBox).join('');
+  wireCredDel();
+}
+
+function collectCreds() {
+  return Array.prototype.map.call($('credList').querySelectorAll('.credbox'),
+    function (box) {
+      const v = function (c) { return (box.querySelector(c).value || '').trim(); };
+      return { kind: v('.cKind'), title: v('.cTitle'), org: v('.cOrg'),
+               year: v('.cYear'), detail: v('.cDetail') };
+    }).filter(function (c) { return c.title; });
+}
+
+function credHtml(creds) {
+  return (creds || []).map(function (c) {
+    return '<div class="cred"><b>' + esc(c.title) + '</b>' +
+      '<span class="muted">' + esc(c.kind_name || CRED_KINDS[c.kind] || '') +
+      (c.org ? ' &middot; ' + esc(c.org) : '') +
+      (c.year ? ' &middot; ' + esc(c.year) : '') + '</span>' +
+      (c.detail ? '<div style="font-size:13px">' + esc(c.detail) + '</div>' : '') +
+      '</div>';
+  }).join('');
+}
+
+// Submitted links are shown as plain text on purpose. Anyone can apply, and a
+// clickable link on a profile page is a free phishing slot.
+function linkHtml(links) {
+  if (!(links || []).length) return '';
+  return '<p class="muted" style="margin-top:10px">Links the tutor gave (check ' +
+    'them before you open them):<br>' + links.map(function (l) {
+      return '<span style="font-family:ui-monospace,monospace;font-size:12px">' +
+        esc(l) + '</span>';
+    }).join('<br>') + '</p>';
+}
+
+async function openProfile(uid) {
+  const out = await api('profile', { target: uid });
+  const box = $('profBody');
+  if (out.error) {
+    box.innerHTML = '<h2>Profile</h2><p class="muted">' + esc(out.error) + '</p>' +
+      '<div class="row" style="margin-top:12px"><div class="grow"></div>' +
+      '<button class="sm ghost" id="profClose">Close</button></div>';
+  } else {
+    const r = out.record, a = out.app, t = tutorBadges(r);
+    box.innerHTML = '<h2 style="margin-bottom:4px">' + esc(out.name) + '</h2>' +
+      '<div>' + t.badges + '</div>' +
+      '<p class="muted" style="margin-top:8px">On StudyStream: ' + t.hist +
+      (r.rating ? ' &middot; rated ' + r.rating.toFixed(1) + '/5 by ' + r.rating_n +
+        ' student' + (r.rating_n > 1 ? 's' : '') : ' &middot; no ratings yet') + '</p>' +
+      (a ? '<p style="margin-top:12px">' + esc(a.pitch || '') + '</p>' +
+        '<p class="muted">' + esc([a.program, a.year, a.school].filter(Boolean).join(', ')) +
+        (a.hours ? ' &middot; ' + a.hours + ' hours of teaching claimed' : '') + '</p>' +
+        '<h3 style="font-size:13px;color:var(--dim);margin:16px 0 0">CREDENTIALS ' +
+        (a.verified ? '<span class="badge ok">verified by the host</span>'
+                    : '<span class="badge claim">claimed, not checked</span>') + '</h3>' +
+        credHtml(a.creds) +
+        (a.resume ? '<details style="margin-top:10px"><summary class="muted">Resume ' +
+          'as submitted</summary><pre style="white-space:pre-wrap;font-size:12.5px">' +
+          esc(a.resume) + '</pre></details>' : '') +
+        linkHtml(a.links)
+        : '<p class="muted" style="margin-top:12px">This tutor was approved with a ' +
+          'tutor code and has not filled in an application, so there is nothing ' +
+          'claimed here - only what the platform has measured.</p>') +
+      '<div class="row" style="margin-top:16px"><div class="grow"></div>' +
+      '<button class="sm ghost" id="profClose">Close</button></div>';
+  }
+  show($('profModal'), true);
+  $('profClose').onclick = function () { show($('profModal'), false); };
+}
+
 // ------------------------------------------------------------ notifications
 S.seenNotes = {};
 S.notesOpen = false;
@@ -415,10 +639,14 @@ async function refreshLobby() {
       '<span class="count">' + r.viewers + ' watching</span>' +
       '<span>' + (r.open_questions ? '&#10067;' : '&#127891;') + '</span></div>' +
       '<div class="body"><b>' + esc(r.title) + '</b>' +
-      '<div class="muted">' + esc(r.tutor.name) + '</div>' +
+      '<div class="muted">' + esc(r.tutor.name) + ' ' + tutorBadges(r.tutor).badges + '</div>' +
+      '<div class="muted" style="font-size:12px;margin-top:2px">' +
+      tutorBadges(r.tutor).hist +
+      ' &middot; <a href="#" data-prof="' + r.tutor.uid + '">profile</a></div>' +
       '<div style="margin-top:8px" class="row">' +
       '<span class="tag">' + esc(r.subject) + '</span>' +
-      '<span class="tag">from ' + r.rate + ' cr</span>' +
+      '<span class="tag" title="' + esc((r.price || {}).why || '') + '">from ' +
+      r.rate + ' cr</span>' +
       (r.open_questions ? '<span class="tag">' + r.open_questions +
         ' in queue - ' + r.pot + ' cr pot</span>' : '') +
       '</div></div></div>';
@@ -427,13 +655,143 @@ async function refreshLobby() {
   Array.prototype.forEach.call(list.querySelectorAll('.room'), function (el) {
     el.onclick = function () { enterRoom(el.dataset.id); };
   });
+  Array.prototype.forEach.call(list.querySelectorAll('[data-prof]'), function (a) {
+    a.onclick = function (e) {
+      e.preventDefault(); e.stopPropagation();   // not a click on the room
+      openProfile(a.dataset.prof);
+    };
+  });
 }
 
 $('btnGoLive').onclick = function () {
-  if (S.me && S.me.can_stream) { show($('goLiveForm'), true); show($('accessPanel'), false); }
-  else { show($('accessPanel'), true); show($('goLiveForm'), false); }
+  if (S.me && S.me.can_stream) {
+    show($('goLiveForm'), true);
+    show($('accessPanel'), false); show($('applyForm'), false);
+    livePriceUpdate();
+  } else {
+    // not approved yet: the application is the main road, the code is the shortcut
+    show($('accessPanel'), true); show($('goLiveForm'), false);
+    openApply();
+  }
 };
 $('btnCancelLive').onclick = function () { show($('goLiveForm'), false); };
+$('btnApplyCancel').onclick = function () { show($('applyForm'), false); };
+
+// ------------------------------------------------------- apply to teach
+async function openApply() {
+  show($('applyForm'), true);
+  show($('goLiveForm'), false); show($('rateCard'), false);
+  const out = await api('my_app', { uid: S.me.uid });
+  const a = out.app;
+  if (a) {
+    $('aSchool').value = a.school || ''; $('aProgram').value = a.program || '';
+    $('aYear').value = a.year || ''; $('aHours').value = a.hours || 0;
+    $('aTeaches').value = (a.teaches || []).join(', ');
+    $('aResume').value = a.resume || ''; $('aPitch').value = a.pitch || '';
+    $('aLinks').value = (a.links || []).join('\n');
+    renderCreds(a.creds);
+    $('applyState').innerHTML =
+      a.state === 'pending'
+        ? '<p class="muted">Sent ' + ago(a.at) + '. Waiting on the host. ' +
+          'Editing and sending again replaces it.</p>'
+        : a.state === 'approved'
+          ? '<p class="muted"><span class="badge ok">approved</span> ' +
+            (a.verified ? 'Credentials marked verified by the host.'
+                        : 'Credentials show as claimed - the host did not mark them verified.') +
+            (a.note ? ' Host note: ' + esc(a.note) : '') + '</p>'
+          : '<p class="muted"><span class="badge claim">not approved</span> ' +
+            (a.note ? 'Host note: ' + esc(a.note) : 'No reason given.') +
+            ' You can edit and send again.</p>';
+  } else {
+    renderCreds([{}]);
+    $('applyState').innerHTML = '';
+  }
+  applyPriceHint();
+}
+$('btnApplyOpen').onclick = function () {
+  show($('accessPanel'), false);     // the code shortcut is part of Go live
+  openApply();
+};
+$('btnAddCred').onclick = function () {
+  $('credList').insertAdjacentHTML('beforeend', credBox({}));
+  wireCredDel();                       // keeps what is already typed in place
+};
+
+let applyPriceTimer = null;
+function applyPriceHint() {
+  clearTimeout(applyPriceTimer);
+  applyPriceTimer = setTimeout(async function () {
+    const first = ($('aTeaches').value || '').split(',')[0].trim();
+    if (!first) { show($('aPrice'), false); return; }
+    const out = await api('pricing', { uid: S.me.uid, subject: first });
+    show($('aPrice'), true);
+    $('aPrice').innerHTML = 'If you were live in <b>' + esc(first) + '</b> right now:' +
+      priceLine(out.price);
+  }, 350);
+}
+$('aTeaches').addEventListener('input', applyPriceHint);
+
+$('btnApplySend').onclick = async function () {
+  const links = ($('aLinks').value || '').split('\n')
+    .map(function (x) { return x.trim(); }).filter(Boolean);
+  const out = await api('apply', {
+    uid: S.me.uid,
+    school: $('aSchool').value, program: $('aProgram').value,
+    year: $('aYear').value, hours: parseInt($('aHours').value || '0', 10),
+    teaches: ($('aTeaches').value || '').split(',')
+      .map(function (x) { return x.trim(); }).filter(Boolean),
+    pitch: $('aPitch').value, resume: $('aResume').value,
+    links: links, creds: collectCreds()
+  });
+  $('applyErr').textContent = out.error || '';
+  if (!out.error) {
+    $('applyState').innerHTML = '<p class="muted">Sent. The host sees it in their ' +
+      'panel. Leave this page open - the Go live button unlocks by itself once ' +
+      'you are approved.</p>';
+  }
+};
+
+// --------------------------------------------------------------- rate card
+$('btnRates').onclick = async function () {
+  const turningOn = $('rateCard').style.display === 'none';
+  show($('rateCard'), turningOn);
+  if (!turningOn) return;
+  const out = await api('pricing', { subject: '' });
+  $('rateBody').innerHTML =
+    '<table class="ratecard"><tr><th>Tier</th><th>Base</th><th>Looks like</th></tr>' +
+    (out.card || []).map(function (c) {
+      return '<tr><td>' + esc(c.name) + '</td><td><b>' + c.base + ' cr</b></td>' +
+        '<td class="muted">' + esc(c.eg) + '</td></tr>';
+    }).join('') + '</table>' +
+    '<p class="muted" style="margin-top:10px">On top of the base: up to <b>+45%</b> ' +
+    'when almost nobody can teach the subject, up to <b>+20%</b> when questions ' +
+    'are stacking up in it, and <b>+15%</b> during exam periods. Never more than ' +
+    'double the base, whatever happens. Exam period right now: <b>' +
+    (out.exam ? 'yes' : 'no') + '</b>.</p>';
+};
+
+// ------------------------------------------- live price on the go-live form
+let livePriceTimer = null;
+function livePriceUpdate() {
+  clearTimeout(livePriceTimer);
+  livePriceTimer = setTimeout(async function () {
+    const subj = ($('rSubject').value || '').trim();
+    if (!subj) {
+      $('livePrice').textContent = 'Type a subject to see what the platform prices it at.';
+      return;
+    }
+    const out = await api('pricing', { uid: S.me.uid, subject: subj, as_tutor: true });
+    const p = out.price;
+    $('livePrice').innerHTML = priceLine(p);
+    const r = $('rRate');
+    r.min = p.min;
+    if (!r.value || parseInt(r.value, 10) < p.min) r.value = p.min;
+  }, 300);
+}
+$('rSubject').addEventListener('input', livePriceUpdate);
+$('profModal').onclick = function (e) {
+  if (e.target === $('profModal')) show($('profModal'), false);
+};
 $('btnCancelAccess').onclick = function () { show($('accessPanel'), false); };
 
 $('btnCode').onclick = async function () {
@@ -489,10 +847,49 @@ $('btnHostKey').onclick = async function () {
 
 async function refreshHost() {
   if (!S.me || !S.me.is_owner) return;
+  // This panel repaints every few seconds. Never do it while the host is typing
+  // a note to an applicant: innerHTML would throw away what they wrote.
+  const act = document.activeElement;
+  if (act && (act.tagName === 'INPUT' || act.tagName === 'TEXTAREA') &&
+      $('hostBody').contains(act)) return;
   const out = await api('host_state', { uid: S.me.uid });
   if (out.error) return;
   let html = '';
-  html += '<h3 style="font-size:13px;color:var(--dim);margin:0 0 8px">WAITING FOR APPROVAL</h3>';
+  html += '<h3 style="font-size:13px;color:var(--dim);margin:0 0 8px">' +
+    'APPLICATIONS TO TEACH</h3>';
+  html += (out.apps || []).length
+    ? out.apps.map(function (a) {
+        return '<div class="q"><div class="head"><b>' + esc(a.name) + '</b>' +
+          '<div class="grow"></div><span class="pill">' + ago(a.at) + '</span></div>' +
+          '<div class="muted">' +
+          esc([a.program, a.year, a.school].filter(Boolean).join(', ')) +
+          ' &middot; wants to teach ' + esc((a.teaches || []).join(', ')) +
+          ' &middot; ' + a.hours + ' h claimed</div>' +
+          (a.pitch ? '<p style="margin:8px 0 0">' + esc(a.pitch) + '</p>' : '') +
+          credHtml(a.creds) +
+          (a.resume ? '<details><summary class="muted">Resume as submitted</summary>' +
+            '<pre style="white-space:pre-wrap;font-size:12.5px">' + esc(a.resume) +
+            '</pre></details>' : '') +
+          linkHtml(a.links) +
+          '<input id="anote_' + a.uid + '" style="margin-top:8px;font-size:13px;' +
+          'padding:6px 8px" maxlength="200" placeholder="note back to them (optional)">' +
+          '<div class="acts">' +
+          '<button class="sm" data-appver="' + a.uid + '">Approve + credentials verified</button>' +
+          '<button class="sm ghost" data-appok="' + a.uid + '">Approve as claimed</button>' +
+          '<button class="sm ghost" data-appno="' + a.uid + '">Decline</button></div>' +
+          '<p class="pill" style="margin-top:6px">Only tick verified if you have ' +
+          'actually seen something: a transcript, a TA letter, an email from a ' +
+          'department address.</p></div>';
+      }).join('')
+    : '<p class="muted">No applications waiting.</p>';
+  if ((out.decided || []).length) {
+    html += '<p class="muted" style="margin-top:8px">Decided: ' +
+      out.decided.map(function (a) {
+        return esc(a.name) + ' (' + a.state + (a.verified ? ', verified' : '') + ')';
+      }).join(', ') + '</p>';
+  }
+  html += '<h3 style="font-size:13px;color:var(--dim);margin:16px 0 8px">' +
+    'WAITING FOR APPROVAL (no application)</h3>';
   html += (out.pending || []).length
     ? out.pending.map(function (p) {
         return '<div class="q"><div class="head"><b>' + esc(p.name) + '</b></div>' +
@@ -540,6 +937,22 @@ async function refreshHost() {
       await api('decide', { uid: S.me.uid, target: b.dataset.no, approve: false });
       refreshHost();
     };
+  });
+  const decideApp = function (uid, approve, verified) {
+    const note = $('anote_' + uid);
+    if (note) note.blur();        // or the typing guard holds the repaint back
+    return api('app_decide', { uid: S.me.uid, target: uid, approve: approve,
+                               verified: verified, note: note ? note.value : '' })
+      .then(refreshHost);
+  };
+  Array.prototype.forEach.call($('hostBody').querySelectorAll('[data-appver]'), function (b) {
+    b.onclick = function () { decideApp(b.dataset.appver, true, true); };
+  });
+  Array.prototype.forEach.call($('hostBody').querySelectorAll('[data-appok]'), function (b) {
+    b.onclick = function () { decideApp(b.dataset.appok, true, false); };
+  });
+  Array.prototype.forEach.call($('hostBody').querySelectorAll('[data-appno]'), function (b) {
+    b.onclick = function () { decideApp(b.dataset.appno, false, false); };
   });
 }
 $('btnCreate').onclick = async function () {
@@ -775,9 +1188,17 @@ function renderRoom() {
   if (!S.room) return;
   const r = S.room;
   $('rmTitle').textContent = r.title;
-  $('rmMeta').innerHTML = esc(r.tutor.name) + ' &middot; ' + esc(r.subject) +
-    ' &middot; ' + r.viewers + ' watching &middot; min ' + r.rate + ' cr';
+  const tb = tutorBadges(r.tutor);
+  $('rmMeta').innerHTML = esc(r.tutor.name) + ' ' + tb.badges + ' &middot; ' +
+    esc(r.subject) + ' &middot; ' + r.viewers + ' watching &middot; min ' +
+    r.rate + ' cr <a href="#" id="lnkProf">profile</a>' +
+    '<div class="muted" style="font-size:12px">' + tb.hist + ' &middot; ' +
+    esc((r.price || {}).why || '') + '</div>';
+  $('lnkProf').onclick = function (e) {
+    e.preventDefault(); openProfile(r.tutor.uid);
+  };
   $('qHint').textContent = 'min ' + r.rate + ' cr';
+  $('qHint').title = (r.price || {}).why || '';
   const st = r.stats;
   $('stats').innerHTML = [
     ['Watching', r.viewers], ['In queue', r.open_questions],
@@ -786,9 +1207,12 @@ function renderRoom() {
   ].map(function (p) {
     return '<div class="stat"><b>' + p[1] + '</b><small>' + p[0] + '</small></div>';
   }).join('');
-  $('econNote').textContent = 'Platform fee ' + Math.round(100 * 0.20) + '% - ' +
-    st.fees + ' cr collected this session. One answer is heard by all ' +
-    r.viewers + ' people in the room, which is where the margin comes from.';
+  const feePct = Math.round(100 * (r.fee_rate || 0.20));
+  $('econNote').textContent = 'Platform fee ' + feePct + '% in this room - ' +
+    st.fees + ' cr collected this session. The fee is 20% of the base price for ' +
+    'the subject, so the scarcity and exam premium goes to the tutor, not the ' +
+    'platform. One answer is heard by all ' + r.viewers + ' people in the room, ' +
+    'which is where the margin comes from.';
   renderQueue();
   renderChat();
 }
@@ -819,7 +1243,7 @@ function renderQueue() {
       acts = '<input data-note="' + q.id + '" placeholder="optional note to the student" ' +
              'style="font-size:13px;padding:6px 8px;margin-bottom:6px">' +
              '<button class="sm" data-ans="' + q.id + '">Answer (+' +
-             Math.round(q.bounty * 0.8) + ' cr)</button>';
+             Math.round(q.bounty * (1 - (S.room.fee_rate || 0.20))) + ' cr)</button>';
     } else if (mine) {
       acts = '<button class="sm ghost" data-boost="' + q.id + '">Boost +10</button>' +
              '<button class="sm ghost" data-wd="' + q.id + '">Withdraw</button>';
@@ -838,13 +1262,34 @@ function renderQueue() {
   if (done.length) {
     html += '<h2 style="margin:16px 0 8px;font-size:13px;color:var(--dim)">RECENTLY ANSWERED</h2>' +
       done.map(function (q) {
+        // A rating is the other half of the trust system: credentials are what a
+        // tutor claims, this is what the people who paid them thought.
+        let rate = '';
+        if (q.rating) {
+          rate = '<div class="pill">rated ' + q.rating + '/5</div>';
+        } else if (q.uid === S.me.uid) {
+          rate = '<div class="row stars" style="margin-top:6px">' +
+            '<span class="pill">Rate this answer</span>' +
+            [1, 2, 3, 4, 5].map(function (n) {
+              return '<button data-star="' + n + '" data-rq="' + q.id +
+                '" title="' + n + ' of 5">&#9733;</button>';
+            }).join('') + '</div>';
+        }
         return '<div class="q done"><div class="head"><span class="bounty">' + q.bounty +
           ' cr</span><b>' + esc(q.name) + '</b></div>' + esc(q.text) +
-          '<div class="ans">&#10003; ' + esc(q.answer || '') + '</div></div>';
+          '<div class="ans">&#10003; ' + esc(q.answer || '') + '</div>' + rate + '</div>';
       }).join('');
   }
   $('paneQ').innerHTML = html;
 
+  Array.prototype.forEach.call($('paneQ').querySelectorAll('[data-star]'), function (b) {
+    b.onclick = async function () {
+      const out = await api('rate', { uid: S.me.uid, room: S.roomId,
+                                      qid: b.dataset.rq, stars: parseInt(b.dataset.star, 10) });
+      if (out.error) alert(out.error);
+      poll();
+    };
+  });
   Array.prototype.forEach.call($('paneQ').querySelectorAll('[data-ans]'), function (b) {
     b.onclick = async function () {
       const note = $('paneQ').querySelector('[data-note="' + b.dataset.ans + '"]');

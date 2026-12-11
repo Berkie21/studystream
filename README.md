@@ -38,7 +38,8 @@ questions, so you can demo a busy room by yourself during a presentation.
 | Live video/audio, browser to browser (WebRTC, peer-to-peer) | Credits - a demo wallet, no payment processor |
 | Chat, presence, join/leave | Identity - type any name, no sign-up or verification |
 | Question queue, priority by bounty + waiting time | Persistence - all state is in memory, restart wipes it |
-| Escrow: your credits are held when you ask, released when answered, refunded if you withdraw or the session ends | Moderation, age checks, ratings, disputes |
+| Escrow: your credits are held when you ask, released when answered, refunded if you withdraw or the session ends | Credential checks - the host ticks "verified" by eye, nothing is validated against a registrar |
+| Tutor applications, credentials, star ratings, demand-based pricing | Age checks, disputes, refunds, payouts |
 | Platform fee (20%) and live session economics | Scale - peer-to-peer video works for a handful of viewers, not 500 |
 
 ### Files
@@ -56,6 +57,92 @@ connection per viewer ("mesh"), which is fine for a classroom demo and falls ove
 around 5-10 viewers. A real version needs an **SFU** (the tutor uploads once, the
 server fans it out) plus a **TURN** relay for students behind strict school
 firewalls. That is the main infrastructure cost of this idea.
+
+---
+
+## Applying to teach, and why credentials come before reviews
+
+A new platform has no reviews. The first tutor to go live has taught nobody here,
+so there is nothing for a student to go on, and five stars from nobody means
+nothing. The application fills that gap until the ratings exist.
+
+Three kinds of claim live in the app and they are never mixed together:
+
+| Kind | Where it comes from | Badge |
+|---|---|---|
+| **claimed** | typed by the tutor on their application: degree, TA work, tutoring jobs, course grades, hours taught elsewhere | grey "N claimed" |
+| **verified** | the host saw evidence - a transcript, a TA letter, a department email - and ticked the box | green "verified" |
+| **measured** | counted by this server and untypeable: sessions, minutes taught, questions answered, star ratings from the students who paid | gold "4.8 ★ 12" |
+
+**Apply to teach** in the lobby opens the form: school, program, year, subjects,
+hours taught, credentials (one row each), an optional pasted resume, links, and a
+short pitch. It goes to the host panel. The host can **approve as claimed**,
+**approve + credentials verified**, or **decline** with a note back.
+
+Approving sets `can_stream` and records which subjects the person was approved
+for, which is also what the pricing engine counts as supply.
+
+Two deliberate limits:
+
+- **No file uploads.** A transcript is an identity document. Storing one needs
+  durable, access-controlled storage with a deletion policy, and this server
+  keeps everything in memory on a free host. Paste the text or link to it
+  instead. Doing it properly is a real piece of work, not a checkbox.
+- **Links are shown as plain text, never as clickable links.** Anyone can apply,
+  and a clickable link on a public profile is a free phishing slot.
+
+### Ratings
+
+After a question is answered, the student who paid for it can rate the answer
+1-5, once. The average shows on the tutor's room card, in the room header and on
+their profile. Credentials are what the tutor says; this is what the people who
+paid them thought.
+
+---
+
+## What a question costs
+
+Not one flat number. The minimum bounty in a room is built from four pieces, and
+every one of them is shown to the person paying - a price that moves without an
+explanation feels like being cheated.
+
+| Tier | Base | Looks like |
+|---|---|---|
+| intro | 8 cr | algebra, essay help, study skills |
+| first-year core | 12 cr | calculus, intro chem, Python, stats |
+| upper-year | 18 cr | organic chem, linear algebra, data structures |
+| specialised | 26 cr | biochem, thermodynamics, machine learning |
+| graduate / rare | 38 cr | quantum, actuarial exams, thesis work |
+
+Subjects are matched by keyword, longest match first, so "organic chemistry"
+beats "chemistry". Anything unrecognised lands on tier 2.
+
+On top of the base:
+
+| Multiplier | Range | When |
+|---|---|---|
+| scarcity | up to **x1.45** | few approved tutors for the subject; a tutor who is live counts double |
+| demand | up to **x1.20** | open questions per live room in that subject |
+| exam | **x1.15** | inside an exam window (December, April, and the short summer ones - edit `EXAM_WINDOWS`) |
+
+Capped at **double the base**, whatever happens. The room's floor and fee are
+frozen when the room is created, so they cannot move under someone already in it.
+A tutor may charge above the floor; they cannot go below it, which is what stops
+a race to the bottom.
+
+### The premium goes to the tutor, not the platform
+
+The platform's fee is **20% of the base price**, never 20% of the premium. So the
+effective fee rate shrinks as the multiplier grows: at x1.45 it is 14%, at the
+x2.0 cap it is 10%. A scarce subject in exam week pays the tutor substantially
+more and earns the platform the same as a quiet Tuesday.
+
+That is deliberate. Scarcity pricing is supposed to pull tutors toward the
+subjects nobody is covering. It cannot do that if the house takes the difference.
+
+Everything above is in one block at the top of `server.py` - `TIER_BASE`,
+`SUBJECT_TIERS`, `EXAM_WINDOWS`, `EXAM_BUMP`, `SCARCITY_*`, `DEMAND_*`,
+`PRICE_CAP`. Change a number and every screen follows.
 
 ---
 
@@ -114,9 +201,9 @@ shows an unread count; the panel lists them.
 
 | Who | Gets told when |
 |---|---|
-| **Host** | someone asks to go live, the monitor raises an alert, a message is pulled, someone is muted |
-| **Tutor** | a question is asked in their room (with the bounty), someone may be in distress |
-| **Student** | their question is answered, they are approved or revoked, they are muted, a message of theirs is removed |
+| **Host** | someone applies to teach, someone asks to go live, the monitor raises an alert, a message is pulled, someone is muted |
+| **Tutor** | a question is asked in their room (with the bounty), a student rates one of their answers, someone may be in distress |
+| **Student** | their question is answered, their application is approved or declined, they are approved or revoked, they are muted, a message of theirs is removed |
 
 Clicking **Desktop alerts** asks the browser for permission; after that, anything
 new raises a system notification *while the tab is in the background*.

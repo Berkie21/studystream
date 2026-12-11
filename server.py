@@ -156,7 +156,14 @@ def make_user(name, credits=START_CREDITS):
                   "is_owner": False,
                   "strikes": 0,          # blocked messages, for the monitor
                   "notes": [],
-                  "muted_until": 0}
+                  "muted_until": 0,
+                  # what the platform has watched them do, vs. what they claim
+                  "verified": False,     # host ticked "credentials checked"
+                  "teaches": [],         # subjects their application was approved for
+                  "sessions": 0,
+                  "taught_minutes": 0.0,
+                  "ratings": [],
+                  "approved_at": None}
     return USERS[uid]
 
 
@@ -201,7 +208,9 @@ def room_public(room):
         "title": room["title"],
         "subject": room["subject"],
         "rate": room["rate"],
-        "tutor": room["tutor"],
+        "price": room.get("price") or price_for(room["subject"]),
+        "fee_rate": room.get("fee_rate", PLATFORM_FEE),
+        "tutor": dict(room["tutor"], **record(room["tutor"]["uid"])),
         "live": room["live"],
         "viewers": len(room["viewers"]),
         "viewer_names": [USERS.get(u, {}).get("name", "?") for u in room["viewers"]],
@@ -214,11 +223,394 @@ def room_public(room):
                       per_hour=round(room["stats"]["tutor_net"] /
                                      (max(elapsed, 300.0) / 3600.0), 1)),
         "questions": [
-            {k: q[k] for k in ("id", "name", "text", "bounty", "state",
-                               "asked_at", "answered_at", "answer", "uid")}
+            dict({k: q[k] for k in ("id", "name", "text", "bounty", "state",
+                                    "asked_at", "answered_at", "answer", "uid")},
+                 rating=q.get("rating"))
             for q in room["questions"]
         ],
     }
+
+
+# -------------------------------------------------------------------- pricing
+#
+# What a question costs is not one number. Intro algebra and graduate quantum
+# are not the same work, and neither is a Tuesday in October and the week
+# before finals. So the minimum bounty in a room is built from four pieces:
+#
+#   base      what the subject is worth at all (five tiers, below)
+#   scarcity  how many approved tutors can teach it - live ones count double
+#   demand    open questions per live room in that subject, right now
+#   exam      one flat, small bump inside the exam windows
+#
+# Every piece is shown to the people paying. A price that moves without an
+# explanation feels like being cheated, and this one moves on purpose.
+#
+# The premium belongs to the tutor, not the house. The platform's cut shrinks
+# in exact proportion as the multiplier grows: 20% of the base price, always.
+# A 1.5x week pays the tutor 1.5x and earns the platform the same as a quiet
+# one. Scarcity pricing is meant to pull tutors toward the subjects nobody is
+# covering, and it cannot do that if the platform takes the difference.
+
+TIER_BASE = {1: 8, 2: 12, 3: 18, 4: 26, 5: 38}
+TIER_NAME = {1: "intro", 2: "first-year core", 3: "upper-year",
+             4: "specialised", 5: "graduate / rare"}
+TIER_EG = {1: "algebra, essay help, study skills",
+           2: "calculus, intro chem, Python, stats",
+           3: "organic chem, linear algebra, data structures",
+           4: "biochem, thermodynamics, machine learning",
+           5: "quantum, actuarial exams, thesis work"}
+
+# Keyword -> tier. Longest match wins, so "organic chemistry" beats "chemistry".
+# Unknown subjects land on tier 2: the common case, and it fails cheap.
+SUBJECT_TIERS = {
+    "study skills": 1, "essay": 1, "writing": 1, "english": 1, "grammar": 1,
+    "reading": 1, "algebra 1": 1, "geometry": 1, "trigonometry": 1,
+    "pre-calc": 1, "precalculus": 1, "arithmetic": 1, "high school": 1,
+    "excel": 1, "resume": 1, "spelling": 1,
+
+    "calculus": 2, "calc 1": 2, "calc 2": 2, "statistics": 2, "stats": 2,
+    "chemistry": 2, "physics": 2, "biology": 2, "economics": 2,
+    "accounting": 2, "python": 2, "java": 2, "javascript": 2, "html": 2,
+    "programming": 2, "psychology": 2, "sociology": 2, "business": 2,
+    "french": 2, "spanish": 2, "philosophy": 2, "history": 2,
+
+    "organic chemistry": 3, "orgo": 3, "linear algebra": 3,
+    "differential equations": 3, "data structures": 3, "algorithms": 3,
+    "microeconomics": 3, "macroeconomics": 3, "genetics": 3,
+    "microbiology": 3, "anatomy": 3, "physiology": 3, "circuits": 3,
+    "statics": 3, "dynamics": 3, "discrete math": 3, "probability": 3,
+    "databases": 3, "animal science": 3, "agriculture": 3, "nutrition": 3,
+    "soil science": 3, "food science": 3,
+
+    "biochemistry": 4, "thermodynamics": 4, "fluid mechanics": 4,
+    "real analysis": 4, "abstract algebra": 4, "operating systems": 4,
+    "compilers": 4, "machine learning": 4, "econometrics": 4,
+    "pharmacology": 4, "immunology": 4, "neuroscience": 4, "heat transfer": 4,
+    "control systems": 4, "signal processing": 4, "veterinary": 4,
+    "epidemiology": 4, "toxicology": 4,
+
+    "quantum": 5, "general relativity": 5, "measure theory": 5, "topology": 5,
+    "finite element": 5, "actuarial": 5, "mcat": 5, "lsat": 5, "gmat": 5,
+    "thesis": 5, "dissertation": 5, "research methods": 5,
+    "bioinformatics": 5, "graduate": 5,
+}
+_TIER_KEYS = sorted(SUBJECT_TIERS, key=len, reverse=True)
+
+# Canadian university calendar: December and April finals, plus the shorter
+# summer-semester windows. Edit these for your own school.
+EXAM_WINDOWS = [((12, 1), (12, 21)), ((4, 1), (4, 26)),
+                ((6, 14), (6, 25)), ((8, 8), (8, 19))]
+EXAM_BUMP = 0.15          # deliberately small: exam week is when students are
+                          # most stretched for money, not least
+SCARCITY_TARGET = 4       # "enough" tutors for a subject; below this it climbs
+SCARCITY_STEP = 0.12
+SCARCITY_MAX = 1.45
+DEMAND_STEP = 0.04        # per open question per live room
+DEMAND_MAX = 1.20
+PRICE_CAP = 2.0           # nothing ever costs more than twice its base
+
+
+def subject_key(subject):
+    s = (subject or "").lower()
+    for kw in _TIER_KEYS:
+        if kw in s:
+            return kw, SUBJECT_TIERS[kw]
+    return (s.strip() or "general"), 2
+
+
+def exam_now(when=None):
+    t = time.localtime(when if when else now())
+    md = (t.tm_mon, t.tm_mday)
+    for a, b in EXAM_WINDOWS:
+        if a <= md <= b:
+            return True
+    return False
+
+
+def subject_supply(key, as_tutor=None):
+    """Who can teach this right now. Live tutors count double - a name on an
+    approved list is a maybe, a person already on camera is a yes.
+
+    as_tutor is the person about to open a room in this subject: they count as
+    live, and are not also counted as merely approved. Without that, pricing a
+    room as it is created would ignore its own tutor, and the floor would jump
+    rather than fall when somebody new showed up to teach."""
+    live = 1 if as_tutor else 0
+    open_q = 0
+    for r in ROOMS.values():
+        if r["live"] and subject_key(r["subject"])[0] == key:
+            live += 1
+            open_q += len([q for q in r["questions"] if q["state"] == "open"])
+    approved = 0
+    for u in USERS.values():
+        if u["uid"] == as_tutor:
+            continue
+        if u.get("can_stream") and any(subject_key(s)[0] == key
+                                       for s in (u.get("teaches") or [])):
+            approved += 1
+    return live, approved, open_q
+
+
+def price_for(subject, as_tutor=None):
+    key, tier = subject_key(subject)
+    base = TIER_BASE[tier]
+    live, approved, open_q = subject_supply(key, as_tutor)
+    supply = live * 2 + approved
+
+    scarcity = min(SCARCITY_MAX,
+                   1.0 + SCARCITY_STEP * max(0, SCARCITY_TARGET - supply))
+    demand = min(DEMAND_MAX, 1.0 + DEMAND_STEP * (open_q / float(live))) \
+        if live else 1.0
+    exam = exam_now()
+    mult = min(PRICE_CAP, scarcity * demand * (1.0 + (EXAM_BUMP if exam else 0.0)))
+    floor = max(1, int(round(base * mult)))
+
+    # 20% of the base, never 20% of the premium
+    fee_rate = PLATFORM_FEE * (base / float(floor))
+
+    bits = ["%d cr base (%s)" % (base, TIER_NAME[tier])]
+    if scarcity > 1.001:
+        bits.append("x%.2f scarcity (%d live, %d approved)"
+                    % (scarcity, live, approved))
+    if demand > 1.001:
+        bits.append("x%.2f demand (%d open)" % (demand, open_q))
+    if exam:
+        bits.append("x%.2f exam period" % (1.0 + EXAM_BUMP))
+    return {"subject": (subject or "").strip(), "key": key, "tier": tier,
+            "tier_name": TIER_NAME[tier], "base": base, "min": floor,
+            "scarcity": round(scarcity, 2), "demand": round(demand, 2),
+            "exam": exam, "mult": round(mult, 2),
+            "live": live, "approved": approved, "open": open_q,
+            "fee_rate": round(fee_rate, 4),
+            "fee_pct": int(round(fee_rate * 100)),
+            "why": " ".join(bits)}
+
+
+def h_pricing(d):
+    # as_tutor only when the asker is somebody allowed to teach it: the number
+    # a tutor sees on the Go live form has to match the one they will get.
+    u = USERS.get(d.get("uid"))
+    as_tutor = u["uid"] if (u and u.get("can_stream") and d.get("as_tutor")) else None
+    return {"price": price_for(d.get("subject") or "", as_tutor),
+            "exam": exam_now(),
+            "card": [{"tier": t, "name": TIER_NAME[t], "base": TIER_BASE[t],
+                      "eg": TIER_EG[t]} for t in sorted(TIER_BASE)]}
+
+
+# --------------------------------------------------------------- applications
+#
+# Reviews are the usual trust signal, and a new platform has none of them: the
+# first tutor to go live has taught nobody, so there is nothing for a student
+# to go on. Credentials fill that gap. Someone applies, says what they have
+# taught and what they studied, and the host approves or declines. What they
+# submitted then shows on their room card and profile, next to whatever track
+# record the platform itself has watched them build.
+#
+# The two are kept apart on purpose:
+#   claimed    what the tutor says - their degree, their TA work, their hours
+#   verified   the host saw evidence and ticked the box
+#   measured   what this server counted itself: sessions, minutes, answers,
+#              and the ratings students left afterwards
+#
+# Claimed is free to type, so it is labelled claimed everywhere it appears.
+# Nothing here is a background check, and the UI says so.
+
+APPS = {}                 # uid -> application
+
+CRED_KINDS = {"degree": "Degree or program", "course": "Course grade",
+              "ta": "TA or lab demonstrator", "job": "Tutoring or teaching job",
+              "cert": "Certificate or training", "award": "Award",
+              "other": "Other"}
+
+
+def clean_creds(raw):
+    out = []
+    for c in (raw or [])[:10]:
+        if not isinstance(c, dict):
+            continue
+        kind = c.get("kind") if c.get("kind") in CRED_KINDS else "other"
+        title = moderate(str(c.get("title") or "").strip()[:90])
+        org = moderate(str(c.get("org") or "").strip()[:70])
+        detail = moderate(str(c.get("detail") or "").strip()[:200])
+        if "block" in (title["action"], org["action"], detail["action"]):
+            continue
+        if not title["text"]:
+            continue
+        year = str(c.get("year") or "").strip()[:9]
+        out.append({"kind": kind, "kind_name": CRED_KINDS[kind],
+                    "title": title["text"], "org": org["text"],
+                    "year": year, "detail": detail["text"]})
+    return out
+
+
+def clean_links(raw):
+    out = []
+    for s in (raw or [])[:4]:
+        s = str(s or "").strip()[:200]
+        if s.startswith("http://") or s.startswith("https://"):
+            out.append(s)
+    return out
+
+
+def h_apply(d):
+    """Apply to teach. Replaces any earlier application from the same person."""
+    u = USERS.get(d.get("uid"))
+    if not u:
+        return {"error": "unknown user"}
+    teaches = [str(s).strip()[:40] for s in (d.get("teaches") or []) if str(s).strip()]
+    teaches = teaches[:6]
+    if not teaches:
+        return {"error": "List at least one subject you would teach."}
+    school = moderate(str(d.get("school") or "").strip()[:80])
+    program = moderate(str(d.get("program") or "").strip()[:80])
+    pitch = moderate(str(d.get("pitch") or "").strip()[:600])
+    resume = moderate(str(d.get("resume") or "").strip()[:4000])
+    if "block" in (school["action"], program["action"], pitch["action"],
+                   resume["action"]):
+        return {"error": "Please reword your application."}
+    if not school["text"]:
+        return {"error": "Say where you study or studied."}
+    creds = clean_creds(d.get("creds"))
+    if not creds and not resume["text"]:
+        return {"error": "Add at least one credential, or paste a resume."}
+    try:
+        hours = max(0, min(20000, int(d.get("hours") or 0)))
+    except (TypeError, ValueError):
+        hours = 0
+    bad = [s for s in teaches if moderate(s)["action"] == "block"]
+    if bad:
+        return {"error": "Please reword your subjects."}
+    app = {"uid": u["uid"], "name": u["name"], "at": now(),
+           "school": school["text"], "program": program["text"],
+           "year": str(d.get("year") or "").strip()[:20],
+           "teaches": teaches, "hours": hours, "pitch": pitch["text"],
+           "resume": resume["text"], "links": clean_links(d.get("links")),
+           "creds": creds, "state": "pending", "decided_at": None,
+           "verified": False, "note": ""}
+    APPS[u["uid"]] = app
+    PENDING.pop(u["uid"], None)       # the application supersedes a bare request
+    notify_owners("application",
+                  "%s applied to teach %s - %d credential(s), %d claimed hours"
+                  % (u["name"], ", ".join(teaches), len(creds), hours))
+    notify(u["uid"], "applied",
+           "Your application is in. The host sees it in their panel.")
+    return {"ok": True, "app": app}
+
+
+def h_my_app(d):
+    u = USERS.get(d.get("uid"))
+    if not u:
+        return {"error": "unknown user"}
+    return {"app": APPS.get(u["uid"]), "kinds": CRED_KINDS}
+
+
+def h_app_decide(d):
+    """Host approves or declines an application, and says whether the
+    credentials were actually checked."""
+    owner = USERS.get(d.get("uid"))
+    if not owner or not owner.get("is_owner"):
+        return {"error": "Only the host can do that."}
+    app = APPS.get(d.get("target"))
+    t = USERS.get(d.get("target"))
+    if not app or not t:
+        return {"error": "no such application"}
+    note = moderate(str(d.get("note") or "").strip()[:200])
+    app["note"] = "" if note["action"] == "block" else note["text"]
+    app["decided_at"] = now()
+    if d.get("approve"):
+        app["state"] = "approved"
+        app["verified"] = bool(d.get("verified"))
+        t["can_stream"] = True
+        t["teaches"] = list(app["teaches"])
+        t["verified"] = app["verified"]
+        t["approved_at"] = now()
+        notify(t["uid"], "approved",
+               "You are approved to teach %s.%s The Go live button is unlocked."
+               % (", ".join(app["teaches"]),
+                  " Your credentials are marked verified." if app["verified"]
+                  else " Credentials are shown as claimed, not verified."))
+    else:
+        app["state"] = "declined"
+        app["verified"] = False
+        t["can_stream"] = False
+        t["verified"] = False
+        notify(t["uid"], "declined",
+               "Your application was not approved."
+               + ((" Host's note: " + app["note"]) if app["note"] else ""))
+        for rid, room in list(ROOMS.items()):
+            if room["tutor"]["uid"] == t["uid"] and room["live"]:
+                h_end({"uid": t["uid"], "room": rid})
+    return {"ok": True, "app": app}
+
+
+def record(uid):
+    """What the platform itself has watched this tutor do. Nothing claimed."""
+    u = USERS.get(uid) or {}
+    app = APPS.get(uid) or {}
+    rs = u.get("ratings") or []
+    return {"verified": bool(u.get("verified")),
+            "approved": bool(u.get("can_stream")),
+            "sessions": u.get("sessions", 0),
+            "minutes": int(u.get("taught_minutes", 0)),
+            "answered": u.get("answered", 0),
+            "rating": round(sum(rs) / float(len(rs)), 2) if rs else None,
+            "rating_n": len(rs),
+            "creds": len(app.get("creds") or []),
+            "claimed_hours": app.get("hours", 0),
+            "teaches": list(u.get("teaches") or app.get("teaches") or [])}
+
+
+def h_profile(d):
+    """Public tutor profile. Only ever shown for an approved tutor: an
+    application that was never approved is not public information."""
+    uid = d.get("target")
+    u = USERS.get(uid)
+    if not u:
+        return {"error": "no such tutor"}
+    app = APPS.get(uid)
+    if not u.get("can_stream"):
+        return {"error": "That person is not an approved tutor."}
+    out = {"uid": uid, "name": u["name"], "record": record(uid)}
+    if app and app.get("state") == "approved":
+        out["app"] = {"school": app["school"], "program": app["program"],
+                      "year": app["year"], "teaches": app["teaches"],
+                      "hours": app["hours"], "pitch": app["pitch"],
+                      "creds": app["creds"], "links": app["links"],
+                      "resume": app["resume"], "verified": app["verified"],
+                      "since": app.get("decided_at")}
+    return out
+
+
+def h_rate(d):
+    """A student rates an answer they paid for. One rating per question."""
+    room = ROOMS.get(d.get("room"))
+    u = USERS.get(d.get("uid"))
+    if not room or not u:
+        return {"error": "bad rating"}
+    try:
+        stars = int(d.get("stars") or 0)
+    except (TypeError, ValueError):
+        return {"error": "bad rating"}
+    if stars < 1 or stars > 5:
+        return {"error": "rate 1 to 5"}
+    for q in room["questions"]:
+        if q["id"] == d.get("qid"):
+            if q["uid"] != u["uid"]:
+                return {"error": "not your question"}
+            if q["state"] != "answered":
+                return {"error": "not answered yet"}
+            if q.get("rating"):
+                return {"error": "already rated"}
+            q["rating"] = stars
+            t = USERS.get(room["tutor"]["uid"])
+            if t is not None:
+                t.setdefault("ratings", []).append(stars)
+                notify(t["uid"], "rating",
+                       "%s rated your answer %d/5 in %s"
+                       % (u["name"], stars, room["title"]), room["id"])
+            push(room, {"type": "rated", "qid": q["id"], "stars": stars})
+            return {"ok": True}
+    return {"error": "no such question"}
 
 
 # ---------------------------------------------------------------------- actions
@@ -257,12 +649,23 @@ def h_create(d):
     if "block" in (title["action"], subject["action"]):
         return {"error": "Please reword the session title."}
     d = dict(d, title=title["text"], subject=subject["text"])
+    price = price_for(d.get("subject") or "General", u["uid"])
+    try:
+        asked_rate = int(d.get("rate") or 0)
+    except (TypeError, ValueError):
+        asked_rate = 0
+    # The tutor may charge above the floor, never below it. The floor and the
+    # platform's cut are frozen at this moment so they cannot move under the
+    # feet of someone already in the room.
+    rate = max(price["min"], min(500, asked_rate))
     rid = nid("r_")
     ROOMS[rid] = {
         "id": rid,
         "title": (d.get("title") or "Study session").strip()[:80],
         "subject": (d.get("subject") or "General").strip()[:40],
-        "rate": max(1, min(500, int(d.get("rate") or 10))),
+        "rate": rate,
+        "price": price,
+        "fee_rate": price["fee_rate"],
         "tutor": {"uid": u["uid"], "name": u["name"]},
         "live": True,
         "created": now(),
@@ -345,7 +748,9 @@ def h_ask(d):
     except (TypeError, ValueError):
         return {"error": "bad bounty"}
     if bounty < room["rate"]:
-        return {"error": "minimum for this room is %d credits" % room["rate"]}
+        price = room.get("price") or {}
+        return {"error": "minimum in this room is %d credits (%s)"
+                         % (room["rate"], price.get("why", "set by the tutor"))}
     if u["credits"] < bounty:
         return {"error": "not enough credits (you have %d)" % u["credits"]}
     u["credits"] -= bounty          # held in escrow until answered or withdrawn
@@ -420,7 +825,7 @@ def h_answer(d):
     d = dict(d, text=note["text"])
     for q in room["questions"]:
         if q["id"] == d.get("qid") and q["state"] == "open":
-            fee = int(round(q["bounty"] * PLATFORM_FEE))
+            fee = int(round(q["bounty"] * room.get("fee_rate", PLATFORM_FEE)))
             net = q["bounty"] - fee
             q["state"] = "answered"
             q["answered_at"] = now()
@@ -455,7 +860,7 @@ def h_tip(d):
         return {"error": "not enough credits"}
     tutor = USERS.get(room["tutor"]["uid"])
     u["credits"] -= amount
-    fee = int(round(amount * PLATFORM_FEE))
+    fee = int(round(amount * room.get("fee_rate", PLATFORM_FEE)))
     if tutor:
         tutor["credits"] += amount - fee
         tutor["earned"] += amount - fee
@@ -477,6 +882,11 @@ def h_end(d):
             if asker:
                 asker["credits"] += q["bounty"]   # refund anything unanswered
     room["live"] = False
+    tutor = USERS.get(room["tutor"]["uid"])
+    if tutor is not None:
+        tutor["sessions"] = tutor.get("sessions", 0) + 1
+        tutor["taught_minutes"] = round(
+            tutor.get("taught_minutes", 0.0) + (now() - room["created"]) / 60.0, 1)
     push(room, {"type": "ended", "text": "Stream ended"})
     return {"ok": True}
 
@@ -833,7 +1243,11 @@ def h_host_state(d):
     owner = USERS.get(d.get("uid"))
     if not owner or not owner.get("is_owner"):
         return {"error": "Only the host can do that."}
+    apps = sorted(APPS.values(), key=lambda a: a["at"], reverse=True)
     return {"pending": sorted(PENDING.values(), key=lambda x: x["at"]),
+            "apps": [a for a in apps if a["state"] == "pending"],
+            "decided": [dict(a, resume="", creds=a["creds"][:1])
+                        for a in apps if a["state"] != "pending"][:12],
             "live_tutors": live_tutors(),
             "codes": sorted(TUTOR_CODES),
             "alerts": list(reversed(ALERTS[-12:])),
@@ -902,6 +1316,8 @@ ACTIONS = {
     "claim_owner": h_claim_owner, "claim_tutor": h_claim_tutor,
     "request_stream": h_request_stream, "decide": h_decide,
     "host_state": h_host_state,
+    "pricing": h_pricing, "apply": h_apply, "my_app": h_my_app,
+    "app_decide": h_app_decide, "profile": h_profile, "rate": h_rate,
 }
 
 
@@ -997,6 +1413,8 @@ if __name__ == "__main__":
     threading.Thread(target=monitor_loop, daemon=True).start()
     print("StudyStream prototype listening on port %d" % PORT, flush=True)
     print("Room monitor running: every %ds" % MONITOR_EVERY, flush=True)
+    print("Pricing: 5 subject tiers %s, exam period right now: %s"
+          % (sorted(TIER_BASE.values()), "yes" if exam_now() else "no"), flush=True)
     if AI_ON:
         print("Model review ON (%s), max %d messages/min" % (AI_MODEL, AI_MAX_PER_MIN), flush=True)
     else:
