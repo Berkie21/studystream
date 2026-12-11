@@ -93,6 +93,27 @@
   .band .btn{background:var(--gold);color:#4a3200}
   .band .btn:hover{background:#ffd558}
 
+  button.btn{font:inherit;cursor:pointer}
+  form label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.09em;
+       color:var(--dim);margin:16px 0 6px;font-weight:650}
+  form input,form select,form textarea{font:inherit;width:100%;padding:11px 13px;
+       border:1px solid var(--line);border-radius:10px;background:#fff;color:inherit}
+  form textarea{min-height:76px;resize:vertical}
+  .f3{display:grid;grid-template-columns:1fr 1fr .7fr;gap:14px}
+  .f2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .choices{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+  .choices label{display:inline-flex;align-items:center;gap:7px;margin:0;padding:9px 13px;
+       border:1px solid var(--line);border-radius:999px;background:#fff;cursor:pointer;
+       text-transform:none;letter-spacing:0;font-size:14.5px;color:inherit;font-weight:500}
+  .choices input{width:auto}
+  .credbox{border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px;
+       background:var(--soft)}
+  .formnote{font-size:14px;color:var(--dim);margin-top:14px}
+  .formerr{color:#b3261e;font-size:14.5px;min-height:20px;margin-top:10px}
+  .done{background:#eaf7f1;border:1px solid #bfe3d3;color:#13624a;border-radius:12px;
+        padding:18px 20px;font-size:15.5px}
+  @media(max-width:860px){.f3,.f2{grid-template-columns:1fr}}
+
   footer{padding:46px 0;border-top:1px solid var(--line);color:var(--dim);font-size:14.5px}
   footer .wrap{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
   @media(max-width:860px){
@@ -121,6 +142,8 @@
   <a class="nav-link" href="#tutors">Who teaches</a>
   <a class="nav-link" href="#safety">Safety</a>
   <a class="nav-link" href="#money">The money</a>
+  <a class="nav-link" href="#apply">Teach</a>
+  <a class="nav-link" href="#survey">Have your say</a>
   <a class="btn" href="/app" style="margin-left:22px">Open the rooms</a>
 </div></nav>
 
@@ -132,7 +155,7 @@
     the answer - not just the person who paid for it.</p>
   <div class="cta">
     <a class="btn big" href="/app">Open the live rooms</a>
-    <a class="btn big alt" href="#how">See how it works</a>
+    <a class="btn big alt" href="#apply">Apply to teach</a>
   </div>
   <p class="fine">Working prototype. Demo credits only - no real money changes hands anywhere.</p>
 </div></div>
@@ -264,6 +287,119 @@
     afternoon somewhere else, so a full-time tutor is awake when you are.</p>
 </div></section>
 
+<section id="apply"><div class="wrap">
+  <div class="kicker">Apply to teach</div>
+  <h2>Teach a room. Keep most of what it pays.</h2>
+  <p class="sub">Streaming is invite-only. Tell us what you have studied and what you
+    have already taught, and the host reads it and decides. It takes about three
+    minutes, and what you write here is what students see on your profile.</p>
+
+  <div id="applyDone" class="done" style="display:none;margin-top:32px"></div>
+
+  <form id="applyForm" style="margin-top:32px" autocomplete="off">
+    <div class="f2">
+      <div><label for="fName">Your name *</label>
+        <input id="fName" maxlength="24" placeholder="Priya S." required></div>
+      <div><label for="fSchool">School or university *</label>
+        <input id="fSchool" maxlength="80" placeholder="University of Guelph" required></div>
+    </div>
+    <div class="f3">
+      <div><label for="fProgram">Program</label>
+        <input id="fProgram" maxlength="80" placeholder="BSc Chemistry"></div>
+      <div><label for="fYear">Year</label>
+        <input id="fYear" maxlength="20" placeholder="4th year"></div>
+      <div><label for="fHours">Hours taught</label>
+        <input id="fHours" type="number" min="0" max="20000" value="0"></div>
+    </div>
+    <label for="fTeaches">Subjects you would teach * (comma separated)</label>
+    <input id="fTeaches" maxlength="200" placeholder="Organic Chemistry, Biochemistry" required>
+    <div id="fPrice" class="formnote"></div>
+
+    <label>Credentials * &mdash; degrees, TA work, tutoring jobs, course grades</label>
+    <div id="fCreds"></div>
+    <button type="button" class="btn alt" id="fAddCred">+ Add another credential</button>
+
+    <label for="fResume">Or paste a resume / CV as text</label>
+    <textarea id="fResume" maxlength="4000"
+      placeholder="Plain text. Leave out your address and phone number - nobody here needs them."></textarea>
+
+    <label for="fLinks">Links, one per line (LinkedIn, department page, portfolio)</label>
+    <textarea id="fLinks" maxlength="800" placeholder="https://..."></textarea>
+
+    <label for="fPitch">Why a student should pick you</label>
+    <textarea id="fPitch" maxlength="600"
+      placeholder="One honest paragraph. What you are good at explaining."></textarea>
+
+    <div class="formerr" id="fErr"></div>
+    <button class="btn big" id="fSend" type="submit">Send application</button>
+    <p class="formnote">Everything you write is shown as <b>claimed</b> until the host
+      sees evidence and marks it verified. No file uploads: a transcript is an identity
+      document and this prototype has nowhere safe to keep one. Paste it or link to it.</p>
+  </form>
+</div></section>
+
+<section id="survey"><div class="wrap">
+  <div class="kicker">Have your say</div>
+  <h2>Would you actually use this?</h2>
+  <p class="sub">Not "is this a good idea" &mdash; everyone says yes to that. These
+    five questions ask what you would really do. Six answers that say no are worth
+    more to this project than sixty that say nice try.</p>
+
+  <div id="surveyDone" class="done" style="display:none;margin-top:32px"></div>
+
+  <form id="surveyForm" style="margin-top:32px;max-width:720px" autocomplete="off">
+    <label>Which of these is closest to you? *</label>
+    <div class="choices">
+      <label><input type="radio" name="role" value="student" checked> Student</label>
+      <label><input type="radio" name="role" value="tutor"> Tutor, TA or peer helper</label>
+      <label><input type="radio" name="role" value="teacher"> Teacher or professor</label>
+      <label><input type="radio" name="role" value="work"> Working / industry</label>
+      <label><input type="radio" name="role" value="other"> Other</label>
+    </div>
+
+    <label for="sStuck">Last time you were properly stuck on coursework at night,
+      what did you actually do?</label>
+    <textarea id="sStuck" maxlength="500"
+      placeholder="Googled it, messaged a friend, gave up and went to bed..."></textarea>
+
+    <label>It is 11pm before a midterm and you are stuck. Someone will answer you
+      live in the next ten minutes. What would you pay? *</label>
+    <div class="choices">
+      <label><input type="radio" name="pay" value="no"> Nothing</label>
+      <label><input type="radio" name="pay" value="1"> Up to $1</label>
+      <label><input type="radio" name="pay" value="3" checked> $2 to $3</label>
+      <label><input type="radio" name="pay" value="5"> $5 or more</label>
+      <label><input type="radio" name="pay" value="unsure"> Not sure</label>
+    </div>
+
+    <label>If you can teach something: would you go live for an hour on a weeknight,
+      for roughly $20 an hour plus tips?</label>
+    <div class="choices">
+      <label><input type="radio" name="teach" value="yes"> Yes</label>
+      <label><input type="radio" name="teach" value="maybe"> Maybe</label>
+      <label><input type="radio" name="teach" value="no"> No</label>
+      <label><input type="radio" name="teach" value="na" checked> Not for me</label>
+    </div>
+
+    <div class="f2">
+      <div><label for="sSubject">Subject you would ask about, or teach</label>
+        <input id="sSubject" maxlength="60" placeholder="Organic Chemistry"></div>
+      <div><label for="sEmail">Email, only if you want to hear when it launches</label>
+        <input id="sEmail" type="email" maxlength="120" placeholder="optional"></div>
+    </div>
+
+    <label for="sBlocker">What would stop you using this?</label>
+    <textarea id="sBlocker" maxlength="500"
+      placeholder="Be blunt. This is the most useful box on the page."></textarea>
+
+    <div class="formerr" id="sErr"></div>
+    <button class="btn big" id="sSend" type="submit">Send answers</button>
+    <p class="formnote">Answers are anonymous unless you type an email. Nothing is sold
+      or sent anywhere: it is a student project, and the responses sit on this server
+      until it restarts.</p>
+  </form>
+</div></section>
+
 <section class="band"><div class="wrap" style="text-align:center">
   <h2 style="margin:0 auto">See it running.</h2>
   <p class="sub" style="margin:16px auto 28px">Open a room, ask something, watch the
@@ -276,6 +412,173 @@
   <div class="grow"></div>
   <div>Prototype. Demo credits only. No real money.</div>
 </div></footer>
+
+<script>
+// The landing page talks to the same API as the app. Applying creates the
+// account and sends the application in one go, so nobody has to find the app
+// first, and the uid is kept so they can come back and edit.
+var $ = function (id) { return document.getElementById(id); };
+var esc = function (s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+};
+function api(action, body) {
+  return fetch('/api/' + action, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {})
+  }).then(function (r) { return r.json(); });
+}
+function uid() { try { return localStorage.getItem('ss_uid') || ''; } catch (e) { return ''; } }
+function setUid(v) { try { localStorage.setItem('ss_uid', v); } catch (e) {} }
+
+var CRED_KINDS = { degree: 'Degree or program', course: 'Course grade',
+  ta: 'TA or lab demonstrator', job: 'Tutoring or teaching job',
+  cert: 'Certificate or training', award: 'Award', other: 'Other' };
+
+function credBox(c) {
+  c = c || {};
+  var opts = Object.keys(CRED_KINDS).map(function (k) {
+    return '<option value="' + k + '"' + (c.kind === k ? ' selected' : '') + '>' +
+      CRED_KINDS[k] + '</option>';
+  }).join('');
+  return '<div class="credbox"><div class="f3">' +
+    '<select class="cKind">' + opts + '</select>' +
+    '<input class="cOrg" maxlength="70" placeholder="Where" value="' + esc(c.org || '') + '">' +
+    '<input class="cYear" maxlength="9" placeholder="Year" value="' + esc(c.year || '') + '">' +
+    '</div><input class="cTitle" style="margin-top:12px" maxlength="90" value="' +
+    esc(c.title || '') + '" placeholder="What it is, e.g. Teaching assistant, CHEM*2700">' +
+    '<input class="cDetail" style="margin-top:12px" maxlength="200" value="' +
+    esc(c.detail || '') + '" placeholder="One line of detail (optional)">' +
+    '<div style="text-align:right;margin-top:10px">' +
+    '<button type="button" class="btn alt cDel">Remove</button></div></div>';
+}
+function wireDel() {
+  Array.prototype.forEach.call(document.querySelectorAll('#fCreds .cDel'), function (b) {
+    b.onclick = function () {
+      if ($('fCreds').children.length > 1) b.parentNode.parentNode.remove();
+    };
+  });
+}
+function renderCreds(list) {
+  if (!list || !list.length) list = [{}];
+  $('fCreds').innerHTML = list.map(credBox).join('');
+  wireDel();
+}
+function collectCreds() {
+  return Array.prototype.map.call(document.querySelectorAll('#fCreds .credbox'),
+    function (box) {
+      var v = function (c) { return (box.querySelector(c).value || '').trim(); };
+      return { kind: v('.cKind'), title: v('.cTitle'), org: v('.cOrg'),
+               year: v('.cYear'), detail: v('.cDetail') };
+    }).filter(function (c) { return c.title; });
+}
+renderCreds([{}]);
+$('fAddCred').onclick = function () {
+  $('fCreds').insertAdjacentHTML('beforeend', credBox({}));
+  wireDel();
+};
+
+// what the subject they typed is worth right now - the best recruiting line
+// on the page, because it is a real number out of the live pricing engine
+var priceTimer = null;
+$('fTeaches').addEventListener('input', function () {
+  clearTimeout(priceTimer);
+  priceTimer = setTimeout(function () {
+    var first = ($('fTeaches').value || '').split(',')[0].trim();
+    if (!first) { $('fPrice').textContent = ''; return; }
+    api('pricing', { subject: first }).then(function (out) {
+      var p = out.price;
+      $('fPrice').innerHTML = 'Right now a <b>' + esc(first) + '</b> question in a live ' +
+        'room starts at <b>' + p.min + ' credits</b> (' + esc(p.why) + '). You would ' +
+        'keep ' + (100 - p.fee_pct) + '% of it.';
+    });
+  }, 350);
+});
+
+// if they have applied from this browser before, load it back in to edit
+if (uid()) {
+  api('my_app', { uid: uid() }).then(function (out) {
+    var a = out.app;
+    if (!a) return;
+    $('fName').value = a.name || ''; $('fSchool').value = a.school || '';
+    $('fProgram').value = a.program || ''; $('fYear').value = a.year || '';
+    $('fHours').value = a.hours || 0; $('fTeaches').value = (a.teaches || []).join(', ');
+    $('fResume').value = a.resume || ''; $('fPitch').value = a.pitch || '';
+    $('fLinks').value = (a.links || []).join('\n');
+    renderCreds(a.creds);
+    $('applyDone').style.display = '';
+    $('applyDone').innerHTML = a.state === 'pending'
+      ? '<b>Your application is in.</b> The host has not decided yet. You can change ' +
+        'anything below and send it again - the new one replaces the old.'
+      : a.state === 'approved'
+        ? '<b>You are approved to teach.</b> Open the rooms and the Go live button is ' +
+          'unlocked.' + (a.verified ? ' Your credentials are marked verified.' : '')
+        : '<b>Not approved this time.</b> ' + (a.note ? 'Host note: ' + esc(a.note) : '') +
+          ' You can edit and send again.';
+  });
+}
+
+$('applyForm').onsubmit = function (e) {
+  e.preventDefault();
+  $('fErr').textContent = '';
+  var name = ($('fName').value || '').trim();
+  if (!name) { $('fErr').textContent = 'Your name, please.'; return; }
+  var send = function (who) {
+    setUid(who);
+    api('apply', {
+      uid: who,
+      school: $('fSchool').value, program: $('fProgram').value,
+      year: $('fYear').value, hours: parseInt($('fHours').value || '0', 10),
+      teaches: ($('fTeaches').value || '').split(',')
+        .map(function (x) { return x.trim(); }).filter(Boolean),
+      pitch: $('fPitch').value, resume: $('fResume').value,
+      links: ($('fLinks').value || '').split('\n')
+        .map(function (x) { return x.trim(); }).filter(Boolean),
+      creds: collectCreds()
+    }).then(function (out) {
+      if (out.error) { $('fErr').textContent = out.error; return; }
+      $('applyDone').style.display = '';
+      $('applyDone').innerHTML = '<b>Sent.</b> The host sees it in their panel. ' +
+        'Nothing else to do - open <a href="/app">the rooms</a> with the same browser ' +
+        'and the Go live button unlocks by itself once you are approved.';
+      $('applyDone').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
+  // reuse the account this browser already has, or make one
+  if (uid()) {
+    api('me', { uid: uid() }).then(function (m) {
+      if (m.me) send(uid());
+      else api('signin', { name: name }).then(function (o) { send(o.me.uid); });
+    });
+  } else {
+    api('signin', { name: name }).then(function (o) {
+      if (o.error) { $('fErr').textContent = o.error; return; }
+      send(o.me.uid);
+    });
+  }
+};
+
+$('surveyForm').onsubmit = function (e) {
+  e.preventDefault();
+  var pick = function (n) {
+    var el = document.querySelector('input[name="' + n + '"]:checked');
+    return el ? el.value : '';
+  };
+  api('survey', {
+    role: pick('role'), pay: pick('pay'), teach: pick('teach'),
+    stuck: $('sStuck').value, blocker: $('sBlocker').value,
+    subject: $('sSubject').value, email: $('sEmail').value
+  }).then(function (out) {
+    if (out.error) { $('sErr').textContent = out.error; return; }
+    $('sErr').textContent = '';
+    $('surveyForm').style.display = 'none';
+    $('surveyDone').style.display = '';
+    $('surveyDone').innerHTML = '<b>Thank you - that is genuinely useful.</b> ' +
+      'You are answer number ' + out.count + '.';
+  });
+};
+</script>
 
 </body>
 </html>

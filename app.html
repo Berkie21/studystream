@@ -227,45 +227,15 @@
     <p class="muted" id="accessOk" style="display:none"></p>
   </div>
 
-  <!-- Applications. A new platform has no reviews, so credentials are what a
-       student has to go on. Everything here is labelled claimed until the host
-       says otherwise. -->
+  <!-- The application form lives on the home page (/#apply), so somebody can
+       apply without finding their way in here first. What is left here is the
+       status of yours and the way back to it. -->
   <div class="card" id="applyForm" style="display:none;margin-bottom:18px">
     <h2>Apply to teach</h2>
-    <p class="muted">Nobody here has reviews yet, so this is what students go on
-      instead: what you have studied and what you have already taught. It all
-      shows on your profile marked <span class="badge claim">claimed</span> until
-      the host sees evidence and marks it <span class="badge ok">verified</span>.
-      This is not a background check and the app never pretends it is.</p>
     <div id="applyState"></div>
-    <label for="aSchool">School or university *</label>
-    <input id="aSchool" placeholder="University of Guelph" maxlength="80">
-    <div class="credrow">
-      <div><label for="aProgram">Program</label>
-        <input id="aProgram" placeholder="BSc Chemistry" maxlength="80"></div>
-      <div><label for="aYear">Year</label>
-        <input id="aYear" placeholder="4th year" maxlength="20"></div>
-      <div><label for="aHours">Hours taught</label>
-        <input id="aHours" type="number" min="0" max="20000" value="0"></div>
-    </div>
-    <label for="aTeaches">Subjects you would teach * (comma separated)</label>
-    <input id="aTeaches" placeholder="Organic Chemistry, Biochemistry" maxlength="200">
-    <div class="pricebox" id="aPrice" style="display:none"></div>
-    <label>Credentials * - degrees, TA work, tutoring jobs, course grades</label>
-    <div id="credList"></div>
-    <button class="sm ghost" id="btnAddCred">+ Add another credential</button>
-    <label for="aResume">Or paste a resume / CV as text</label>
-    <textarea id="aResume" maxlength="4000"
-      placeholder="Plain text only. Leave out your address and phone number - nobody here needs them."></textarea>
-    <label for="aLinks">Links, one per line (LinkedIn, department page, portfolio)</label>
-    <textarea id="aLinks" maxlength="800" placeholder="https://..."></textarea>
-    <label for="aPitch">Why a student should pick you</label>
-    <textarea id="aPitch" maxlength="600"
-      placeholder="One honest paragraph. What you are good at explaining."></textarea>
-    <div class="err" id="applyErr"></div>
-    <div class="row" style="margin-top:6px">
-      <button id="btnApplySend">Send application</button>
-      <button class="ghost" id="btnApplyCancel">Cancel</button>
+    <div class="row" style="margin-top:10px">
+      <button class="sm" id="btnApplyGo">Open the application form</button>
+      <button class="sm ghost" id="btnApplyCancel">Close</button>
     </div>
   </div>
 
@@ -445,47 +415,6 @@ function priceLine(p) {
       ' premium goes to them, not the platform' : '') + '.</div>';
 }
 
-function credBox(c) {
-  c = c || {};
-  const opts = Object.keys(CRED_KINDS).map(function (k) {
-    return '<option value="' + k + '"' + (c.kind === k ? ' selected' : '') + '>' +
-      CRED_KINDS[k] + '</option>';
-  }).join('');
-  return '<div class="credbox">' +
-    '<div class="credrow"><select class="cKind">' + opts + '</select>' +
-    '<input class="cOrg" placeholder="Where" maxlength="70" value="' + esc(c.org || '') + '">' +
-    '<input class="cYear" placeholder="Year" maxlength="9" value="' + esc(c.year || '') + '"></div>' +
-    '<input class="cTitle" style="margin-top:8px" maxlength="90" value="' + esc(c.title || '') +
-    '" placeholder="What it is, e.g. Teaching assistant, CHEM*2700">' +
-    '<input class="cDetail" style="margin-top:8px" maxlength="200" value="' + esc(c.detail || '') +
-    '" placeholder="One line of detail (optional)">' +
-    '<div class="row" style="margin-top:6px"><div class="grow"></div>' +
-    '<button class="sm ghost cDel">Remove</button></div></div>';
-}
-
-function wireCredDel() {
-  Array.prototype.forEach.call($('credList').querySelectorAll('.cDel'), function (b) {
-    b.onclick = function () {
-      if ($('credList').children.length > 1) b.closest('.credbox').remove();
-    };
-  });
-}
-
-function renderCreds(list) {
-  if (!list || !list.length) list = [{}];
-  $('credList').innerHTML = list.map(credBox).join('');
-  wireCredDel();
-}
-
-function collectCreds() {
-  return Array.prototype.map.call($('credList').querySelectorAll('.credbox'),
-    function (box) {
-      const v = function (c) { return (box.querySelector(c).value || '').trim(); };
-      return { kind: v('.cKind'), title: v('.cTitle'), org: v('.cOrg'),
-               year: v('.cYear'), detail: v('.cDetail') };
-    }).filter(function (c) { return c.title; });
-}
-
 function credHtml(creds) {
   return (creds || []).map(function (c) {
     return '<div class="cred"><b>' + esc(c.title) + '</b>' +
@@ -593,10 +522,17 @@ function renderWallet() {
 }
 
 // ------------------------------------------------------------------ sign in
+// The home page keeps the uid of whoever applied there, so the application
+// and the app are the same person in the same browser. Without this, applying
+// on the home page and then opening the rooms would make a second stranger.
+function storeUid(u) { try { localStorage.setItem('ss_uid', u); } catch (e) {} }
+function storedUid() { try { return localStorage.getItem('ss_uid') || ''; } catch (e) { return ''; } }
+
 $('btnSignin').onclick = async function () {
   const name = $('name').value.trim();
   if (!name) { $('name').focus(); return; }
   const out = await api('signin', { name: name });
+  storeUid(out.me.uid);
   applyMe(out.me);
   show($('btnHost'), true);
   gotoLobby();
@@ -678,78 +614,34 @@ $('btnCancelLive').onclick = function () { show($('goLiveForm'), false); };
 $('btnApplyCancel').onclick = function () { show($('applyForm'), false); };
 
 // ------------------------------------------------------- apply to teach
+// The form itself is on the home page now. All this panel does is say where
+// your application stands and send you back to it.
 async function openApply() {
   show($('applyForm'), true);
   show($('goLiveForm'), false); show($('rateCard'), false);
   const out = await api('my_app', { uid: S.me.uid });
   const a = out.app;
-  if (a) {
-    $('aSchool').value = a.school || ''; $('aProgram').value = a.program || '';
-    $('aYear').value = a.year || ''; $('aHours').value = a.hours || 0;
-    $('aTeaches').value = (a.teaches || []).join(', ');
-    $('aResume').value = a.resume || ''; $('aPitch').value = a.pitch || '';
-    $('aLinks').value = (a.links || []).join('\n');
-    renderCreds(a.creds);
-    $('applyState').innerHTML =
-      a.state === 'pending'
-        ? '<p class="muted">Sent ' + ago(a.at) + '. Waiting on the host. ' +
-          'Editing and sending again replaces it.</p>'
-        : a.state === 'approved'
-          ? '<p class="muted"><span class="badge ok">approved</span> ' +
-            (a.verified ? 'Credentials marked verified by the host.'
-                        : 'Credentials show as claimed - the host did not mark them verified.') +
-            (a.note ? ' Host note: ' + esc(a.note) : '') + '</p>'
-          : '<p class="muted"><span class="badge claim">not approved</span> ' +
-            (a.note ? 'Host note: ' + esc(a.note) : 'No reason given.') +
-            ' You can edit and send again.</p>';
-  } else {
-    renderCreds([{}]);
-    $('applyState').innerHTML = '';
-  }
-  applyPriceHint();
+  $('applyState').innerHTML = !a
+    ? '<p class="muted">You have not applied yet. The form is on the home page: ' +
+      'school, subjects, credentials, and why a student should pick you. Apply from ' +
+      'this same browser and this panel picks it up.</p>'
+    : a.state === 'pending'
+      ? '<p class="muted">Sent ' + ago(a.at) + ', waiting on the host. You can edit it ' +
+        'and send it again from the home page.</p>'
+      : a.state === 'approved'
+        ? '<p class="muted"><span class="badge ok">approved</span> ' +
+          (a.verified ? 'Credentials marked verified by the host.'
+                      : 'Credentials show as claimed - the host did not mark them verified.') +
+          (a.note ? ' Host note: ' + esc(a.note) : '') + '</p>'
+        : '<p class="muted"><span class="badge claim">not approved</span> ' +
+          (a.note ? 'Host note: ' + esc(a.note) : 'No reason given.') +
+          ' You can edit and send it again from the home page.</p>';
 }
 $('btnApplyOpen').onclick = function () {
-  show($('accessPanel'), false);     // the code shortcut is part of Go live
+  show($('accessPanel'), false);
   openApply();
 };
-$('btnAddCred').onclick = function () {
-  $('credList').insertAdjacentHTML('beforeend', credBox({}));
-  wireCredDel();                       // keeps what is already typed in place
-};
-
-let applyPriceTimer = null;
-function applyPriceHint() {
-  clearTimeout(applyPriceTimer);
-  applyPriceTimer = setTimeout(async function () {
-    const first = ($('aTeaches').value || '').split(',')[0].trim();
-    if (!first) { show($('aPrice'), false); return; }
-    const out = await api('pricing', { uid: S.me.uid, subject: first });
-    show($('aPrice'), true);
-    $('aPrice').innerHTML = 'If you were live in <b>' + esc(first) + '</b> right now:' +
-      priceLine(out.price);
-  }, 350);
-}
-$('aTeaches').addEventListener('input', applyPriceHint);
-
-$('btnApplySend').onclick = async function () {
-  const links = ($('aLinks').value || '').split('\n')
-    .map(function (x) { return x.trim(); }).filter(Boolean);
-  const out = await api('apply', {
-    uid: S.me.uid,
-    school: $('aSchool').value, program: $('aProgram').value,
-    year: $('aYear').value, hours: parseInt($('aHours').value || '0', 10),
-    teaches: ($('aTeaches').value || '').split(',')
-      .map(function (x) { return x.trim(); }).filter(Boolean),
-    pitch: $('aPitch').value, resume: $('aResume').value,
-    links: links, creds: collectCreds()
-  });
-  $('applyErr').textContent = out.error || '';
-  if (!out.error) {
-    $('applyState').innerHTML = '<p class="muted">Sent. The host sees it in their ' +
-      'panel. Leave this page open - the Go live button unlocks by itself once ' +
-      'you are approved.</p>';
-  }
-};
+$('btnApplyGo').onclick = function () { window.open('/#apply', '_blank'); };
 
 // --------------------------------------------------------------- rate card
 $('btnRates').onclick = async function () {
@@ -917,6 +809,27 @@ async function refreshHost() {
   } else {
     html += '<p class="muted">Off - the word list is running alone. Set ' +
       'ANTHROPIC_API_KEY where the server runs to turn it on.</p>';
+  }
+  const sv = out.survey || {};
+  html += '<h3 style="font-size:13px;color:var(--dim);margin:16px 0 8px">SURVEY</h3>';
+  if (sv.count) {
+    // the only number that means anything: how many said they would pay
+    html += '<p class="muted"><b>' + sv.count + '</b> answer' + (sv.count > 1 ? 's' : '') +
+      ' &middot; <b>' + sv.would_pay + '</b> would pay something &middot; <b>' +
+      sv.would_teach + '</b> would go live and teach &middot; <b>' + sv.emails +
+      '</b> left an email. <a href="/api/survey.csv?uid=' + encodeURIComponent(S.me.uid) +
+      '" download="studystream-survey.csv">Download the CSV</a> before the server ' +
+      'restarts - nothing here survives a restart.</p>';
+    html += (sv.recent || []).slice(0, 6).map(function (r) {
+      return '<div class="q"><div class="head"><b>' + esc(r.role) + '</b>' +
+        '<div class="grow"></div><span class="pill">would pay: ' + esc(r.pay) + '</span></div>' +
+        (r.stuck ? '<div style="font-size:13.5px">&ldquo;' + esc(r.stuck) + '&rdquo;</div>' : '') +
+        (r.blocker ? '<div style="font-size:13.5px;color:var(--warn);margin-top:4px">' +
+          'Blocker: ' + esc(r.blocker) + '</div>' : '') + '</div>';
+    }).join('');
+  } else {
+    html += '<p class="muted">No answers yet. The form is at the bottom of the ' +
+      '<a href="/#survey" target="_blank">home page</a>.</p>';
   }
   if ((out.codes || []).length) {
     html += '<p class="muted" style="margin-top:14px">Tutor codes in use: ' +
@@ -1359,6 +1272,19 @@ $('cText').addEventListener('keydown', function (e) {
 $('qText').addEventListener('keydown', function (e) {
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) $('btnAsk').click();
 });
+
+// Pick up the account this browser already has - from the home page, or from
+// before a reload. A restart wipes the server's users, so the uid may be dead:
+// in that case fall through to the name screen as if nothing had happened.
+(async function resume() {
+  const u = storedUid();
+  if (!u) return;
+  const out = await api('me', { uid: u });
+  if (!out || !out.me) return;
+  applyMe(out.me);
+  show($('btnHost'), true);
+  gotoLobby();
+})();
 </script>
 </body>
 </html>

@@ -146,6 +146,41 @@ Everything above is in one block at the top of `server.py` - `TIER_BASE`,
 
 ---
 
+### Where the form lives
+
+The application form is on the **home page**, at `/#apply`, not inside the app.
+Somebody should be able to apply without working out what the app is first.
+Submitting it creates their account and sends the application in one call, and
+the uid is kept in `localStorage`, so:
+
+- coming back to `/#apply` in the same browser reloads their application to edit
+- opening `/app` in the same browser signs them straight back in as that person
+
+The panel inside the app is now only a status card and a link back to the form.
+
+---
+
+## The survey
+
+At `/#survey` on the home page. Five questions, written to test what somebody
+would *do* rather than whether they like the idea: what they did last time they
+were stuck, what they would pay at 11pm before a midterm, whether they would go
+live and teach for about $20/hour, and what would stop them. Email is optional.
+
+The host panel shows a running count, how many said they would pay anything,
+how many would teach, and the most recent answers in full.
+
+**Pull the CSV before the server restarts** - like everything else here, the
+answers are in memory and a restart or a sleep wipes them:
+
+```
+/api/survey.csv?uid=<your host uid>
+```
+
+Host only; anyone else gets a 403. The download link is in the host panel.
+
+---
+
 ## Who can stream, and what gets filtered
 
 ### Permission to go live

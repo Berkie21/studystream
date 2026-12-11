@@ -613,6 +613,89 @@ def h_rate(d):
     return {"error": "no such question"}
 
 
+# ------------------------------------------------------------------- survey
+#
+# Validation, not applause. Every question here is about what somebody would
+# actually do - what they did last time they were stuck, what they would pay,
+# whether they would turn up and teach - because "is this a good idea" gets a
+# polite yes from everybody and tells you nothing.
+#
+# Answers live in memory with everything else, so they die on a restart. Pull
+# the CSV before you close the laptop: /api/survey.csv?uid=<your host uid>.
+
+SURVEYS = []
+SURVEY_MAX = 5000          # a cap, so a bot with a loop cannot eat the memory
+
+SURVEY_ROLES = {"student": "Student", "tutor": "Tutor, TA or peer helper",
+                "teacher": "Teacher or professor", "work": "Working / industry",
+                "other": "Other"}
+SURVEY_PAY = {"no": "I would not pay", "1": "Up to $1", "3": "$2 to $3",
+              "5": "$5 or more", "unsure": "Not sure"}
+SURVEY_TEACH = {"yes": "Yes", "maybe": "Maybe", "no": "No", "na": "Not for me"}
+
+
+def h_survey(d):
+    if len(SURVEYS) >= SURVEY_MAX:
+        return {"error": "The survey is closed for now. Thank you."}
+    role = d.get("role") if d.get("role") in SURVEY_ROLES else "other"
+    pay = d.get("pay") if d.get("pay") in SURVEY_PAY else "unsure"
+    teach = d.get("teach") if d.get("teach") in SURVEY_TEACH else "na"
+    stuck = moderate(str(d.get("stuck") or "").strip()[:500])
+    blocker = moderate(str(d.get("blocker") or "").strip()[:500])
+    if "block" in (stuck["action"], blocker["action"]):
+        return {"error": "Please reword your answer."}
+    email = str(d.get("email") or "").strip()[:120]
+    if email and ("@" not in email or " " in email):
+        return {"error": "That email address does not look right."}
+    SURVEYS.append({"at": now(), "role": role, "pay": pay, "teach": teach,
+                    "stuck": stuck["text"], "blocker": blocker["text"],
+                    "email": email, "subject": str(d.get("subject") or "").strip()[:60]})
+    notify_owners("survey", "A survey answer came in (%d in total)" % len(SURVEYS))
+    return {"ok": True, "count": len(SURVEYS)}
+
+
+def survey_summary():
+    def tally(key, table):
+        out = {k: 0 for k in table}
+        for s in SURVEYS:
+            out[s[key]] = out.get(s[key], 0) + 1
+        return out
+    # the number that matters: how many said they would pay anything at all
+    would_pay = len([s for s in SURVEYS if s["pay"] in ("1", "3", "5")])
+    return {"count": len(SURVEYS),
+            "would_pay": would_pay,
+            "would_teach": len([s for s in SURVEYS if s["teach"] == "yes"]),
+            "emails": len([s for s in SURVEYS if s["email"]]),
+            "roles": tally("role", SURVEY_ROLES),
+            "pay": tally("pay", SURVEY_PAY),
+            # labels, not codes: the host panel should read like English
+            "recent": [dict(r, role=SURVEY_ROLES.get(r["role"], r["role"]),
+                            pay=SURVEY_PAY.get(r["pay"], r["pay"]),
+                            teach=SURVEY_TEACH.get(r["teach"], r["teach"]))
+                       for r in reversed(SURVEYS[-25:])]}
+
+
+def h_survey_results(d):
+    owner = USERS.get(d.get("uid"))
+    if not owner or not owner.get("is_owner"):
+        return {"error": "Only the host can do that."}
+    return survey_summary()
+
+
+def survey_csv():
+    rows = ["at,role,would_pay,would_teach,subject,stuck,blocker,email"]
+    def q(v):
+        return '"' + str(v).replace('"', '""').replace("\n", " ") + '"'
+    for s in SURVEYS:
+        rows.append(",".join(q(x) for x in [
+            time.strftime("%Y-%m-%d %H:%M", time.localtime(s["at"])),
+            SURVEY_ROLES.get(s["role"], s["role"]),
+            SURVEY_PAY.get(s["pay"], s["pay"]),
+            SURVEY_TEACH.get(s["teach"], s["teach"]),
+            s["subject"], s["stuck"], s["blocker"], s["email"]]))
+    return "\n".join(rows) + "\n"
+
+
 # ---------------------------------------------------------------------- actions
 
 def h_signin(d):
@@ -1251,6 +1334,7 @@ def h_host_state(d):
             "live_tutors": live_tutors(),
             "codes": sorted(TUTOR_CODES),
             "alerts": list(reversed(ALERTS[-12:])),
+            "survey": survey_summary(),
             "ai": {"on": AI_ON, "model": AI_MODEL if AI_ON else None,
                    "stats": dict(_ai_stats)}}
 
@@ -1317,6 +1401,7 @@ ACTIONS = {
     "request_stream": h_request_stream, "decide": h_decide,
     "host_state": h_host_state,
     "pricing": h_pricing, "apply": h_apply, "my_app": h_my_app,
+    "survey": h_survey, "survey_results": h_survey_results,
     "app_decide": h_app_decide, "profile": h_profile, "rate": h_rate,
 }
 
@@ -1367,6 +1452,14 @@ class Handler(BaseHTTPRequestHandler):
                 out = h_state(q.get("uid", [""])[0], q.get("room", [""])[0],
                               int(q.get("since", ["0"])[0] or 0))
             return self._send(200, json.dumps(out))
+        if u.path == "/api/survey.csv":
+            q = parse_qs(u.query)
+            with LOCK:
+                who = USERS.get(q.get("uid", [""])[0])
+                if not who or not who.get("is_owner"):
+                    return self._send(403, json.dumps({"error": "host only"}))
+                body = survey_csv()
+            return self._send(200, body, "text/csv; charset=utf-8")
         if u.path == "/api/rooms":
             with LOCK:
                 out = h_rooms({})
