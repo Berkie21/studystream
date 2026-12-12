@@ -801,11 +801,16 @@ async function refreshHost() {
     : '<p class="muted">Nobody streaming.</p>';
   const ai = out.ai || {};
   html += '<h3 style="font-size:13px;color:var(--dim);margin:16px 0 8px">MODEL REVIEW</h3>';
+  const st = ai.stats || {};
   if (ai.on) {
-    const st = ai.stats || {};
-    html += '<p class="muted">On (' + esc(ai.model) + '). Checked ' + (st.checked || 0) +
-      ', pulled ' + (st.pulled || 0) + ', flagged ' + (st.distress || 0) +
-      ', failed ' + (st.errors || 0) + '.</p>';
+    html += '<p class="muted"><span class="badge ok">on</span> ' + esc(ai.status || '') +
+      '. Checked ' + (st.checked || 0) + ', pulled ' + (st.pulled || 0) +
+      ', flagged ' + (st.distress || 0) + ', failed ' + (st.errors || 0) + '.</p>';
+  } else if (ai.key_set) {
+    // a key is set but it does not work: say so loudly rather than claim "on"
+    html += '<p class="err" style="font-size:14px">Off - ' + esc(ai.status || '') +
+      ' The word list and the monitor are still running; the model is not. ' +
+      'Failed calls so far: ' + (st.errors || 0) + '.</p>';
   } else {
     html += '<p class="muted">Off - the word list is running alone. Set ' +
       'ANTHROPIC_API_KEY where the server runs to turn it on.</p>';

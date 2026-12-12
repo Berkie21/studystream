@@ -1001,6 +1001,37 @@ AI_URL = os.environ.get("MODERATION_URL", "https://api.anthropic.com/v1/messages
 _ai_calls = []          # timestamps, for the budget
 _ai_stats = {"checked": 0, "pulled": 0, "distress": 0, "errors": 0}
 
+# Failing open is right for speech - a broken moderator must not silence a room.
+# But a server that fails open while the panel says "On" is worse than one that
+# says "Off": the host believes messages are being reviewed when not one is. So
+# the key is checked once at startup, and if the API rejects it the reviewer is
+# turned off and says exactly why, here and in the host panel.
+AI_STATUS = "no key set" if not AI_KEY else "checking the key..."
+AI_AUTH_FAILS = 0
+AI_AUTH_GIVE_UP = 3     # consecutive 401/403s before we stop claiming to moderate
+
+
+def ai_off(why):
+    global AI_ON, AI_STATUS
+    AI_ON = False
+    AI_STATUS = why
+    print("Model review OFF: %s" % why, flush=True)
+
+
+def ai_probe():
+    """One cheap call at startup to find out whether the key actually works.
+    In a thread, so a slow or hanging API cannot stop the server booting."""
+    global AI_STATUS
+    verdict = ai_review("hello", probe=True)
+    if not AI_ON:                      # ai_review already turned it off: 401/403
+        return
+    if verdict == "__error__":
+        AI_STATUS = "on, but the first check failed - watch the error count"
+        print("Model review: key accepted? unknown, first call failed", flush=True)
+    else:
+        AI_STATUS = "on (%s), key checked at startup" % AI_MODEL
+        print("Model review ON (%s): key accepted." % AI_MODEL, flush=True)
+
 AI_SYSTEM = (
     "You moderate the live chat of a university study room. You will be shown one "
     "message. Reply with exactly one word and nothing else.\n\n"
@@ -1025,7 +1056,7 @@ def ai_budget_ok():
     return True
 
 
-def ai_review(text):
+def ai_review(text, probe=False):
     """-> 'ok' | 'abuse' | 'distress'. Any failure answers 'ok': a moderator that
     breaks must not become a moderator that silences everyone."""
     body = json.dumps({
@@ -1039,15 +1070,27 @@ def ai_review(text):
         headers={"content-type": "application/json",
                  "x-api-key": AI_KEY,
                  "anthropic-version": "2023-06-01"})
+    global AI_AUTH_FAILS
     try:
         with urllib.request.urlopen(req, timeout=12) as r:
             out = json.loads(r.read().decode("utf-8"))
         parts = out.get("content") or []
         word = (parts[0].get("text", "") if parts else "").strip().lower()
+        AI_AUTH_FAILS = 0
+    except urllib.error.HTTPError as e:
+        _ai_stats["errors"] += 1
+        print("moderation call failed: %r" % (e,), flush=True)
+        if e.code in (401, 403):
+            # the key is wrong, and no amount of retrying fixes a wrong key
+            AI_AUTH_FAILS += 1
+            if probe or AI_AUTH_FAILS >= AI_AUTH_GIVE_UP:
+                ai_off("the API rejected the key (HTTP %d). Nothing is being "
+                       "reviewed by the model. Check ANTHROPIC_API_KEY." % e.code)
+        return "__error__"
     except Exception as e:
         _ai_stats["errors"] += 1
         print("moderation call failed: %r" % (e,), flush=True)
-        return "ok"
+        return "__error__"
     if word.startswith("abuse"):
         return "abuse"
     if word.startswith("distress"):
@@ -1058,6 +1101,8 @@ def ai_review(text):
 def ai_check(rid, uid, seq, text):
     """Runs in its own thread, after the message is already on screen."""
     verdict = ai_review(text)
+    if verdict == "__error__":
+        return          # the call failed: nothing was reviewed, nobody is punished
     _ai_stats["checked"] += 1
     if verdict == "ok":
         return
@@ -1336,6 +1381,7 @@ def h_host_state(d):
             "alerts": list(reversed(ALERTS[-12:])),
             "survey": survey_summary(),
             "ai": {"on": AI_ON, "model": AI_MODEL if AI_ON else None,
+                   "status": AI_STATUS, "key_set": bool(AI_KEY),
                    "stats": dict(_ai_stats)}}
 
 
@@ -1509,7 +1555,9 @@ if __name__ == "__main__":
     print("Pricing: 5 subject tiers %s, exam period right now: %s"
           % (sorted(TIER_BASE.values()), "yes" if exam_now() else "no"), flush=True)
     if AI_ON:
-        print("Model review ON (%s), max %d messages/min" % (AI_MODEL, AI_MAX_PER_MIN), flush=True)
+        print("Model review: key found (%s), max %d messages/min. Checking it..."
+              % (AI_MODEL, AI_MAX_PER_MIN), flush=True)
+        threading.Thread(target=ai_probe, daemon=True).start()
     else:
         print("Model review OFF: set ANTHROPIC_API_KEY to turn it on. Rules only.", flush=True)
     if TUTOR_CODES:

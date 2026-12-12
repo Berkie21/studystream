@@ -264,6 +264,24 @@ moderator that silences everyone.
 
 To turn it on, set these where the server runs:
 
+**The key is checked once at startup.** A call that fails answers "ok", because
+a moderator that breaks must not become a moderator that silences everyone - but
+a server that fails open while the panel says **On** is worse than one that says
+**Off**, since the host believes every message is being reviewed when not one is.
+So:
+
+- at boot, one cheap call goes out in a background thread
+- if the API answers 401 or 403, the reviewer turns itself **off** and the host
+  panel says, in red, *"the API rejected the key (HTTP 401). Nothing is being
+  reviewed by the model."*
+- if a working key is revoked mid-session, three consecutive rejections turn it
+  off the same way
+- any other failure - a timeout, the API being down - leaves it on and only
+  raises the error count, because that is temporary and a wrong key is not
+
+A failed call is never read as a verdict, so an outage cannot get an innocent
+message pulled or flag somebody as being in distress.
+
 | Variable | Default | What it does |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | *(none)* | Your key from console.anthropic.com. No key = rules only |
