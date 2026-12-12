@@ -158,6 +158,8 @@ def make_user(name, credits=START_CREDITS):
                   "notes": [],
                   "muted_until": 0,
                   # what the platform has watched them do, vs. what they claim
+                  "school": "",          # self-declared until there is a
+                  "courses": [],         # database to hold a verified one
                   "verified": False,     # host ticked "credentials checked"
                   "teaches": [],         # subjects their application was approved for
                   "sessions": 0,
@@ -207,6 +209,10 @@ def room_public(room):
         "id": room["id"],
         "title": room["title"],
         "subject": room["subject"],
+        "course": room.get("course"),
+        "school": room.get("school") or "",
+        "kind": room.get("kind", "questions"),
+        "doc": room.get("doc") or "",
         "rate": room["rate"],
         "price": room.get("price") or price_for(room["subject"]),
         "fee_rate": room.get("fee_rate", PLATFORM_FEE),
@@ -310,6 +316,78 @@ DEMAND_MAX = 1.20
 PRICE_CAP = 2.0           # nothing ever costs more than twice its base
 
 
+# A course code says more than a subject name ever did. Guelph writes them
+# SUBJ*1234, and the first digit of the number is the year level - so the
+# pricing tier stops being my guess about what "organic chemistry" is worth and
+# becomes a fact out of the course calendar. Typed loosely on purpose:
+# "chem2700", "CHEM 2700" and "chem*2700" all land on CHEM*2700.
+COURSE_RE = re.compile(r"\b([A-Za-z]{2,5})\s*[*\- ]?\s*(\d{4})\b")
+
+# year level -> price tier. 1000-level is first-year core, not remedial.
+LEVEL_TIER = {0: 2, 1: 2, 2: 3, 3: 4, 4: 4, 5: 5, 6: 5, 7: 5, 8: 5, 9: 5}
+
+
+def parse_course(text):
+    """-> {'code','subj','number','level'} or None. Nothing is rejected for
+    not being a course: the open layer still takes 'Essay help'."""
+    m = COURSE_RE.search(text or "")
+    if not m:
+        return None
+    subj, num = m.group(1).upper(), m.group(2)
+    return {"code": "%s*%s" % (subj, num), "subj": subj,
+            "number": int(num), "level": int(num[0])}
+
+
+# Schools are a plain list, not a hard-coded Guelph. Adding Western is adding
+# a line here, which is the whole expansion story.
+SCHOOLS = {
+    "uoguelph.ca": "University of Guelph",
+    "uwo.ca": "Western University",
+    "uwaterloo.ca": "University of Waterloo",
+    "mcmaster.ca": "McMaster University",
+    "utoronto.ca": "University of Toronto",
+    "queensu.ca": "Queen's University",
+    "torontomu.ca": "Toronto Metropolitan University",
+    "yorku.ca": "York University",
+}
+DEFAULT_SCHOOL = os.environ.get("DEFAULT_SCHOOL", "University of Guelph")
+
+
+def clean_school(name):
+    name = str(name or "").strip()[:60]
+    if not name:
+        return ""
+    low = name.lower()
+    for dom, full in SCHOOLS.items():          # someone types the domain
+        if low == dom or low == full.lower():
+            return full
+    m = moderate(name)
+    return "" if m["action"] == "block" else m["text"]
+
+
+def clean_courses(raw):
+    out = []
+    for c in (raw or [])[:12]:
+        got = parse_course(str(c))
+        if got and got["code"] not in out:
+            out.append(got["code"])
+    return out
+
+
+def h_set_school(d):
+    """Self-declared, and labelled self-declared everywhere it shows. Email
+    verification turns this into a badge once there is a database to keep it
+    in - a verification that dies on restart is worse than none."""
+    u = USERS.get(d.get("uid"))
+    if not u:
+        return {"error": "unknown user"}
+    if "school" in d:
+        u["school"] = clean_school(d.get("school"))
+    if "courses" in d:
+        u["courses"] = clean_courses(d.get("courses"))
+    return {"ok": True, "me": u}
+
+
 def subject_key(subject):
     s = (subject or "").lower()
     for kw in _TIER_KEYS:
@@ -327,6 +405,16 @@ def exam_now(when=None):
     return False
 
 
+def course_key(text):
+    """The key something is counted under: its course code if it has one."""
+    c = parse_course(text)
+    return c["code"].lower() if c else subject_key(text)[0]
+
+
+def room_key(r):
+    return (r["course"] or "").lower() if r.get("course") else course_key(r["subject"])
+
+
 def subject_supply(key, as_tutor=None):
     """Who can teach this right now. Live tutors count double - a name on an
     approved list is a maybe, a person already on camera is a yes.
@@ -338,21 +426,26 @@ def subject_supply(key, as_tutor=None):
     live = 1 if as_tutor else 0
     open_q = 0
     for r in ROOMS.values():
-        if r["live"] and subject_key(r["subject"])[0] == key:
+        if r["live"] and room_key(r) == key:
             live += 1
             open_q += len([q for q in r["questions"] if q["state"] == "open"])
     approved = 0
     for u in USERS.values():
         if u["uid"] == as_tutor:
             continue
-        if u.get("can_stream") and any(subject_key(s)[0] == key
+        if u.get("can_stream") and any(course_key(s) == key
                                        for s in (u.get("teaches") or [])):
             approved += 1
     return live, approved, open_q
 
 
 def price_for(subject, as_tutor=None):
-    key, tier = subject_key(subject)
+    course = parse_course(subject)
+    if course:
+        # a course code is exact; the keyword guess is only the fallback
+        key, tier = course["code"].lower(), LEVEL_TIER.get(course["level"], 3)
+    else:
+        key, tier = subject_key(subject)
     base = TIER_BASE[tier]
     live, approved, open_q = subject_supply(key, as_tutor)
     supply = live * 2 + approved
@@ -369,6 +462,8 @@ def price_for(subject, as_tutor=None):
     fee_rate = PLATFORM_FEE * (base / float(floor))
 
     bits = ["%d cr base (%s)" % (base, TIER_NAME[tier])]
+    if course:
+        bits[0] += " - %s is a %d000-level course" % (course["code"], course["level"])
     if scarcity > 1.001:
         bits.append("x%.2f scarcity (%d live, %d approved)"
                     % (scarcity, live, approved))
@@ -376,7 +471,9 @@ def price_for(subject, as_tutor=None):
         bits.append("x%.2f demand (%d open)" % (demand, open_q))
     if exam:
         bits.append("x%.2f exam period" % (1.0 + EXAM_BUMP))
-    return {"subject": (subject or "").strip(), "key": key, "tier": tier,
+    return {"subject": (subject or "").strip(),
+            "course": course["code"] if course else None,
+            "key": key, "tier": tier,
             "tier_name": TIER_NAME[tier], "base": base, "min": floor,
             "scarcity": round(scarcity, 2), "demand": round(demand, 2),
             "exam": exam, "mult": round(mult, 2),
@@ -732,7 +829,17 @@ def h_create(d):
     if "block" in (title["action"], subject["action"]):
         return {"error": "Please reword the session title."}
     d = dict(d, title=title["text"], subject=subject["text"])
-    price = price_for(d.get("subject") or "General", u["uid"])
+    # a course code may be typed in its own field or buried in the subject
+    course = parse_course(d.get("course") or "") or parse_course(d.get("subject") or "")
+    # The two session types the TAs described, and they are not cosmetic:
+    #   walkthrough - planned, a past exam or problem set, follow-along doc
+    #   questions   - blank page, the queue decides what gets explained
+    kind = d.get("kind") if d.get("kind") in ("walkthrough", "questions") else "questions"
+    doc = str(d.get("doc") or "").strip()[:300]
+    if doc and not (doc.startswith("http://") or doc.startswith("https://")):
+        doc = ""
+    price = price_for(course["code"] if course else (d.get("subject") or "General"),
+                      u["uid"])
     try:
         asked_rate = int(d.get("rate") or 0)
     except (TypeError, ValueError):
@@ -746,6 +853,10 @@ def h_create(d):
         "id": rid,
         "title": (d.get("title") or "Study session").strip()[:80],
         "subject": (d.get("subject") or "General").strip()[:40],
+        "course": course["code"] if course else None,
+        "school": u.get("school") or "",
+        "kind": kind,
+        "doc": doc,
         "rate": rate,
         "price": price,
         "fee_rate": price["fee_rate"],
@@ -760,7 +871,22 @@ def h_create(d):
         "stats": {"answered": 0, "gross": 0, "tutor_net": 0, "fees": 0, "tips": 0},
     }
     push(ROOMS[rid], {"type": "system", "text": u["name"] + " went live"})
+    announce(ROOMS[rid])
     return {"room": room_public(ROOMS[rid])}
+
+
+def announce(room):
+    """"Your TA for CHEM*1040 just went live" is a notification somebody wants
+    at 9pm in December. "A tutor went live" is not."""
+    key = room_key(room)
+    who = room["tutor"]["uid"]
+    for u in USERS.values():
+        if u["uid"] == who:
+            continue
+        if any(course_key(c) == key for c in (u.get("courses") or [])):
+            notify(u["uid"], "live", "%s went live in %s - %s"
+                   % (room["tutor"]["name"], room.get("course") or room["subject"],
+                      room["title"]), room["id"])
 
 
 def h_join(d):
@@ -1448,6 +1574,7 @@ ACTIONS = {
     "host_state": h_host_state,
     "pricing": h_pricing, "apply": h_apply, "my_app": h_my_app,
     "survey": h_survey, "survey_results": h_survey_results,
+    "set_school": h_set_school,
     "app_decide": h_app_decide, "profile": h_profile, "rate": h_rate,
 }
 

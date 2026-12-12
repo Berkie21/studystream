@@ -142,6 +142,14 @@
   @media(max-width:620px){.credrow{grid-template-columns:1fr}}
   .credbox{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;
            background:var(--panel2)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .chip{background:var(--panel);border:1px solid var(--line);border-radius:999px;
+        padding:7px 14px;font-size:13.5px;font-weight:600;color:var(--dim);cursor:pointer}
+  .chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;
+        letter-spacing:-.01em}
+  .tag.course{background:#fff6dd;border-color:#f3dfa5;color:#8A5A00;font-weight:700}
+  .tag.kind{background:#eef4ff;border-color:#d6e2fb;color:#2b4f93}
 </style>
 </head>
 <body>
@@ -190,6 +198,26 @@
     <button class="ghost" id="btnRates">Question prices</button>
     <button class="ghost" id="btnApplyOpen">Apply to teach</button>
     <button id="btnGoLive">Go live as a tutor</button>
+  </div>
+
+  <!-- Self-declared, and labelled self-declared. Email verification turns
+       this into a badge once there is a database to keep it in. -->
+  <div class="card" id="youCard" style="display:none;margin-bottom:18px">
+    <h2>Your school and courses</h2>
+    <p class="muted">Tell the app what you are taking and the rooms for those
+      courses come to you - including a notification when one goes live.
+      Nothing here is verified yet; it is just what you typed.</p>
+    <div class="credrow" style="margin-top:4px">
+      <div><label for="uSchool">School</label>
+        <input id="uSchool" maxlength="60" placeholder="University of Guelph"></div>
+      <div style="grid-column:span 2"><label for="uCourses">Your courses
+        (comma separated)</label>
+        <input id="uCourses" maxlength="200" placeholder="CHEM*1040, CIS*1300, MATH*1200"></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="sm" id="btnSaveYou">Save</button>
+      <span class="pill" id="youSaved"></span>
+    </div>
   </div>
 
   <div class="card" id="hostLogin" style="display:none;margin-bottom:18px">
@@ -254,10 +282,29 @@
     <h2>Start a session</h2>
     <label for="rTitle">What are you covering?</label>
     <input id="rTitle" placeholder="AP Calc BC - derivatives &amp; chain rule" maxlength="80">
-    <label for="rSubject">Subject</label>
-    <input id="rSubject" placeholder="Calculus" maxlength="40">
-    <div class="pricebox" id="livePrice">Type a subject to see what the platform
-      prices it at.</div>
+    <div class="credrow">
+      <div><label for="rCourse">Course code</label>
+        <input id="rCourse" placeholder="CHEM*1040" maxlength="20"></div>
+      <div style="grid-column:span 2"><label for="rSubject">Subject (if it is not
+        a course)</label>
+        <input id="rSubject" placeholder="Calculus" maxlength="40"></div>
+    </div>
+    <div class="pricebox" id="livePrice">Type a course code or a subject to see
+      what the platform prices it at.</div>
+    <label>What kind of session is this?</label>
+    <div class="row" style="flex-wrap:wrap;gap:14px;margin-top:4px">
+      <label style="text-transform:none;letter-spacing:0;margin:0;font-size:14px;
+             display:inline-flex;gap:7px;align-items:center;color:var(--ink)">
+        <input type="radio" name="kind" value="questions" checked style="width:auto">
+        Question room - blank page, the queue decides</label>
+      <label style="text-transform:none;letter-spacing:0;margin:0;font-size:14px;
+             display:inline-flex;gap:7px;align-items:center;color:var(--ink)">
+        <input type="radio" name="kind" value="walkthrough" style="width:auto">
+        Walkthrough - planned, a past exam or problem set</label>
+    </div>
+    <label for="rDoc">Follow-along document (optional link)</label>
+    <input id="rDoc" placeholder="https://... the blank PDF students print or open in GoodNotes"
+           maxlength="300">
     <label for="rRate">Your minimum per question (credits)</label>
     <input id="rRate" type="number" value="10" min="1" max="500">
     <p class="pill" id="rateNote">You can charge above the floor. You cannot
@@ -269,6 +316,12 @@
     </div>
   </div>
 
+  <div class="chips" id="filters">
+    <button class="chip on" data-filter="all">All rooms</button>
+    <button class="chip" data-filter="school">My school</button>
+    <button class="chip" data-filter="courses">My courses</button>
+    <button class="chip" data-filter="you" id="chipYou">School &amp; courses</button>
+  </div>
   <div class="rooms" id="roomList"></div>
   <p class="muted" id="emptyNote" style="display:none">
     Nobody is live. Start a session yourself, then open this page in a second
@@ -370,7 +423,8 @@ const S = {
   tab: 'q', chat: [], localStream: null,
   pcs: {},        // tutor:  viewerUid -> RTCPeerConnection
   pc: null,       // viewer: single RTCPeerConnection
-  poller: null, lobbyTimer: null, ticker: null
+  poller: null, lobbyTimer: null, ticker: null,
+  filter: 'all', youLoaded: false
 };
 // Public STUN is enough for two laptops on the same wifi. Anything real needs a
 // TURN relay (for students behind strict NATs) and, past ~5 viewers, an SFU:
@@ -559,6 +613,12 @@ async function refreshLobby() {
       const was = S.me.can_stream;
       applyMe(me.me);
       show($('btnHost'), true);
+      show($('youCard'), true);
+      if (!S.youLoaded) {       // only prefill once, or it fights the typist
+        S.youLoaded = true;
+        $('uSchool').value = S.me.school || '';
+        $('uCourses').value = (S.me.courses || []).join(', ');
+      }
       if (S.me.is_owner) { show($('hostPanel'), true); refreshHost(); }
       if (!was && S.me.can_stream) {
         show($('accessPanel'), false);
@@ -569,7 +629,20 @@ async function refreshLobby() {
   }
   const out = await (await fetch('/api/rooms')).json();
   const list = $('roomList');
-  list.innerHTML = (out.rooms || []).map(function (r) {
+  const mine = (S.me && S.me.courses) || [];
+  const school = (S.me && S.me.school) || '';
+  // The open layer is still the whole list. The school layer is a filter on
+  // top of it, so a quiet night at your own school is never an empty page.
+  const rooms = (out.rooms || []).filter(function (r) {
+    if (S.filter === 'school') return school && r.school === school;
+    if (S.filter === 'courses') return r.course && mine.indexOf(r.course) !== -1;
+    if (S.filter === 'you') {
+      return (school && r.school === school) ||
+             (r.course && mine.indexOf(r.course) !== -1);
+    }
+    return true;
+  });
+  list.innerHTML = rooms.map(function (r) {
     return '<div class="room" data-id="' + r.id + '">' +
       '<div class="thumb"><span class="live">LIVE</span>' +
       '<span class="count">' + r.viewers + ' watching</span>' +
@@ -579,15 +652,25 @@ async function refreshLobby() {
       '<div class="muted" style="font-size:12px;margin-top:2px">' +
       tutorBadges(r.tutor).hist +
       ' &middot; <a href="#" data-prof="' + r.tutor.uid + '">profile</a></div>' +
-      '<div style="margin-top:8px" class="row">' +
-      '<span class="tag">' + esc(r.subject) + '</span>' +
+      '<div style="margin-top:8px" class="row" style="flex-wrap:wrap">' +
+      (r.course ? '<span class="tag course code">' + esc(r.course) + '</span>'
+                : '<span class="tag">' + esc(r.subject) + '</span>') +
+      '<span class="tag kind">' + (r.kind === 'walkthrough' ? 'walkthrough' : 'questions') +
+      '</span>' +
       '<span class="tag" title="' + esc((r.price || {}).why || '') + '">from ' +
       r.rate + ' cr</span>' +
       (r.open_questions ? '<span class="tag">' + r.open_questions +
         ' in queue - ' + r.pot + ' cr pot</span>' : '') +
       '</div></div></div>';
   }).join('');
-  show($('emptyNote'), !(out.rooms || []).length);
+  show($('emptyNote'), !rooms.length && S.filter === 'all');
+  if (!rooms.length && S.filter !== 'all') {
+    list.innerHTML = '<p class="muted">Nothing live in that filter right now. ' +
+      '<a href="#" id="seeAll">See every room</a> - the open rooms are still ' +
+      'there when nobody from your school is on.</p>';
+    const a = $('seeAll');
+    if (a) a.onclick = function (e) { e.preventDefault(); setFilter('all'); };
+  }
   Array.prototype.forEach.call(list.querySelectorAll('.room'), function (el) {
     el.onclick = function () { enterRoom(el.dataset.id); };
   });
@@ -598,6 +681,35 @@ async function refreshLobby() {
     };
   });
 }
+
+function setFilter(f) {
+  S.filter = f;
+  Array.prototype.forEach.call($('filters').querySelectorAll('.chip'), function (c) {
+    c.classList.toggle('on', c.dataset.filter === f);
+  });
+  refreshLobby();
+}
+Array.prototype.forEach.call($('filters').querySelectorAll('.chip'), function (c) {
+  c.onclick = function () { setFilter(c.dataset.filter); };
+});
+
+$('btnSaveYou').onclick = async function () {
+  const out = await api('set_school', {
+    uid: S.me.uid,
+    school: $('uSchool').value,
+    courses: ($('uCourses').value || '').split(',')
+      .map(function (x) { return x.trim(); }).filter(Boolean)
+  });
+  if (out.me) {
+    applyMe(out.me);
+    $('uCourses').value = (out.me.courses || []).join(', ');
+    $('uSchool').value = out.me.school || '';
+    $('youSaved').textContent = (out.me.courses || []).length
+      ? 'Saved. You will get a notification when one of those goes live.'
+      : 'Saved. Add course codes like CHEM*1040 to get go-live alerts.';
+    refreshLobby();
+  }
+};
 
 $('btnGoLive').onclick = function () {
   if (S.me && S.me.can_stream) {
@@ -667,9 +779,10 @@ let livePriceTimer = null;
 function livePriceUpdate() {
   clearTimeout(livePriceTimer);
   livePriceTimer = setTimeout(async function () {
-    const subj = ($('rSubject').value || '').trim();
+    const subj = (($('rCourse').value || '') + ' ' + ($('rSubject').value || '')).trim();
     if (!subj) {
-      $('livePrice').textContent = 'Type a subject to see what the platform prices it at.';
+      $('livePrice').textContent =
+        'Type a course code or a subject to see what the platform prices it at.';
       return;
     }
     const out = await api('pricing', { uid: S.me.uid, subject: subj, as_tutor: true });
@@ -681,6 +794,7 @@ function livePriceUpdate() {
   }, 300);
 }
 $('rSubject').addEventListener('input', livePriceUpdate);
+$('rCourse').addEventListener('input', livePriceUpdate);
 $('profModal').onclick = function (e) {
   if (e.target === $('profModal')) show($('profModal'), false);
 };
@@ -874,10 +988,14 @@ async function refreshHost() {
   });
 }
 $('btnCreate').onclick = async function () {
+  const kindEl = document.querySelector('input[name="kind"]:checked');
   const out = await api('create', {
     uid: S.me.uid,
     title: $('rTitle').value || 'Study session',
-    subject: $('rSubject').value || 'General',
+    subject: $('rSubject').value || $('rCourse').value || 'General',
+    course: $('rCourse').value,
+    kind: kindEl ? kindEl.value : 'questions',
+    doc: $('rDoc').value,
     rate: parseInt($('rRate').value || '10', 10)
   });
   if (out.error) { $('createErr').textContent = out.error; return; }
@@ -1108,8 +1226,14 @@ function renderRoom() {
   $('rmTitle').textContent = r.title;
   const tb = tutorBadges(r.tutor);
   $('rmMeta').innerHTML = esc(r.tutor.name) + ' ' + tb.badges + ' &middot; ' +
-    esc(r.subject) + ' &middot; ' + r.viewers + ' watching &middot; min ' +
+    (r.course ? '<span class="code">' + esc(r.course) + '</span>' : esc(r.subject)) +
+    (r.school ? ' &middot; ' + esc(r.school) : '') +
+    ' &middot; ' + (r.kind === 'walkthrough' ? 'walkthrough' : 'question room') +
+    ' &middot; ' + r.viewers + ' watching &middot; min ' +
     r.rate + ' cr <a href="#" id="lnkProf">profile</a>' +
+    (r.doc ? '<div style="font-size:13px;margin-top:3px">Follow along: ' +
+      '<a href="' + esc(r.doc) + '" target="_blank" rel="noopener noreferrer">' +
+      esc(r.doc) + '</a></div>' : '') +
     '<div class="muted" style="font-size:12px">' + tb.hist + ' &middot; ' +
     esc((r.price || {}).why || '') + '</div>';
   $('lnkProf').onclick = function (e) {

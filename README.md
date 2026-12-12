@@ -100,6 +100,66 @@ paid them thought.
 
 ---
 
+## Your school, and course codes
+
+The app has two layers, and the open one is not switched off by the other.
+
+**The open layer** is what it always was: any subject, any approved tutor, anybody
+watching. `Essay help`, `Organic chemistry`, whatever somebody types.
+
+**The school layer** sits on top. A room can carry a course code, a tutor carries a
+school, and a student types the courses they are taking. The lobby then filters
+three ways - everything, my school, my courses - and when a room opens in a course
+somebody is taking they get a notification that says so by name:
+
+    Priya went live in CHEM*1040 - W24 final, worked through
+
+Course codes are read loosely on purpose. `chem1040`, `CHEM 1040` and `chem*1040`
+all normalise to `CHEM*1040`.
+
+### Why the course code is also the price
+
+Guelph writes course codes `SUBJ*1234`, and the first digit of the number is the
+year level. That is a fact out of the calendar, so pricing a course stops being a
+guess about what the words "organic chemistry" are worth:
+
+| Course level | Tier | Base |
+|---|---|---|
+| `*1000` | first-year core | 12 cr |
+| `*2000` | upper-year | 18 cr |
+| `*3000`, `*4000` | specialised | 26 cr |
+| `*5000` and up | graduate / rare | 38 cr |
+
+A room with no course code still falls back to the keyword table, so the open layer
+prices exactly as it did before.
+
+### Two kinds of session
+
+Rooms say which they are, because the TAs who described them were clear that these
+are different jobs:
+
+- **walkthrough** - planned. A past final or a problem set, usually with a blank
+  follow-along document the room opens alongside the stream and fills in as the
+  tutor does. Preparing three hours of material is work, which is why this is the
+  session type a premium is defensible on.
+- **question room** - a blank page. The queue decides what gets explained.
+
+The follow-along document is a link, and only `http` or `https`. The *finished*
+document is deliberately not the product: anybody can get worked answers out of a
+model, and the thing being sold here is a person explaining it.
+
+### What is not verified yet
+
+School and courses are **self-declared** and labelled that way everywhere they
+appear. Signing in with a `@uoguelph.ca` address would turn that into a real badge,
+and would auto-verify a TA from a department address - but a verification that
+disappears when the free instance sleeps is worse than none, so that waits for a
+database. Schools live in one dictionary in `server.py`; adding Western is adding a
+line.
+
+Nothing here claims any affiliation with the University of Guelph, and nothing
+should.
+
 ## What a question costs
 
 Not one flat number. The minimum bounty in a room is built from four pieces, and
