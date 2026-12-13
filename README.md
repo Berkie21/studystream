@@ -160,6 +160,73 @@ line.
 Nothing here claims any affiliation with the University of Guelph, and nothing
 should.
 
+## Subscriptions, and an archive that dies every semester
+
+There are two paid prices and a free tier.
+
+| Plan | Price | What it opens |
+| --- | --- | --- |
+| Free | $0 | Watch any room live, ask questions at the room's price, see that the archive exists |
+| Pro | $7 / month | Watch back any archived session in your own course codes, plus 40 credits a month |
+| Pro Plus | $14 / month | Watch back any session, any course, any school, plus 100 credits a month |
+
+Two prices rather than one because the question people actually ask is "do I
+need the courses I am in, or everything?" - and that is one axis, easy to
+explain and easy to choose between.
+
+### The replay and the notes are sold differently
+
+An archived session holds two things, and they are not the same purchase:
+
+- **the replay** - watching it back is what the plan buys, and `can_watch()`
+  is the gate;
+- **the notes** - the written question-and-answer record. That costs credits,
+  one session at a time, whether or not you subscribe. `h_unlock()` charges
+  `unlock_price` (half of one question in that room, floor 5 credits) and pays
+  the tutor 80% of it on the same split as a live bounty.
+
+A replay is a recording of a room. The written answers are somebody's writing,
+so the person who wrote them gets paid every time somebody opens them. That is
+the whole reason for a tutor to write an answer down properly instead of
+waving at the camera.
+
+**Nothing is actually recorded yet.** There is no recorder in this prototype -
+the video is peer-to-peer WebRTC and goes nowhere - so `video` is `False` on
+every entry and the replay panel says so to your face. The permission is real,
+the file is not.
+
+**Neither a plan nor an unlock buys a better place in a live queue.** That
+queue is paid for question by question by the people in the room, and letting
+a subscriber jump it would be selling something those people already bought.
+
+### The archive is wiped at the end of every term
+
+`term_of()` puts today in one of three Guelph semesters - Winter (January to
+April), Summer (May to August), Fall (September to December). Every archived
+session is stamped with the term it ended in, and `sweep_archive()` deletes
+everything stamped with any other one. It runs on the monitor's loop, so the
+turnover happens by itself.
+
+This is a product decision, not a disk limit:
+
+- a course changes between terms, so last year's walkthrough of "the final" is
+  a walkthrough of a *different* final, and a confident wrong answer is worse
+  than no answer;
+- it keeps the thing a reason to turn up live, instead of a library that
+  slowly replaces the people who made it;
+- an answer somebody paid for stops following them around forever.
+
+What is kept is the question text and the answer. **Who asked is not** - no
+name, no uid. A session where nothing was answered archives nothing.
+
+An unlock dies with the term too: somebody who pays 10 credits for a session's
+notes in December loses them in January, same as the subscriber. The archive
+page prints the exact wipe date above every card so nobody is surprised.
+
+The obvious cost: a student who pays in December and comes back in January
+finds an empty shelf. That is the deal, and the term bar at the top of the
+archive says the exact date it empties, every time you look at it.
+
 ## What a question costs
 
 Not one flat number. The minimum bounty in a room is built from four pieces, and

@@ -165,7 +165,11 @@ def make_user(name, credits=START_CREDITS):
                   "sessions": 0,
                   "taught_minutes": 0.0,
                   "ratings": [],
-                  "approved_at": None}
+                  "approved_at": None,
+                  "plan": "free",          # free | pro | plus
+                  "plan_since": 0,
+                  "plan_grants": [],       # term:plan keys already paid out
+                  "unlocked": []}          # archive ids bought with credits
     return USERS[uid]
 
 
@@ -367,6 +371,8 @@ def clean_school(name):
 
 def clean_courses(raw):
     out = []
+    if isinstance(raw, str):          # a comma-separated string is fine too
+        raw = raw.split(",")
     for c in (raw or [])[:12]:
         got = parse_course(str(c))
         if got and got["code"] not in out:
@@ -1096,8 +1102,261 @@ def h_end(d):
         tutor["sessions"] = tutor.get("sessions", 0) + 1
         tutor["taught_minutes"] = round(
             tutor.get("taught_minutes", 0.0) + (now() - room["created"]) / 60.0, 1)
+    entry = archive_room(room)
     push(room, {"type": "ended", "text": "Stream ended"})
-    return {"ok": True}
+    return {"ok": True, "archived": bool(entry),
+            "archive_term": term_public() if entry else None}
+
+
+# ------------------------------------------------------------------- plans
+#
+# Two paid prices, and the free tier underneath them. What a subscription buys
+# is the ARCHIVE - the recordings and the question-and-answer record of
+# sessions that have already happened - plus a monthly credit allowance.
+#
+# What it deliberately does NOT buy is a better place in a live queue. The
+# queue is paid for question by question by the people in the room, and a
+# subscriber jumping it would be taking something those people bought. Pricing
+# the archive is a different thing from pricing someone's attention tonight.
+#
+# Pro and Pro Plus differ on one axis only, so the choice is easy to explain:
+# your own courses, or every course on the platform.
+
+PLANS = {
+    "free": {
+        "id": "free", "name": "Free", "price": 0,
+        "line": "Watch live, pay per question",
+        "archive": "none", "credits": 0,
+        "perks": ["Watch any room live",
+                  "Ask questions at the room's price",
+                  "See what is in the archive, but not play it"],
+    },
+    "pro": {
+        "id": "pro", "name": "Pro", "price": 7,
+        "line": "Replays for the courses you are taking",
+        "archive": "mine", "credits": 40,
+        "perks": ["Everything in Free",
+                  "Watch the replay of any archived session in your own courses",
+                  "40 credits a month, about two questions",
+                  "Go-live alerts for your courses"],
+    },
+    "plus": {
+        "id": "plus", "name": "Pro Plus", "price": 14,
+        "line": "Replays for every course on the platform",
+        "archive": "all", "credits": 100,
+        "perks": ["Everything in Pro",
+                  "Watch the replay of any session, any course, any school",
+                  "100 credits a month, about five questions",
+                  "Useful when you switch majors, pick up electives, or help a friend"],
+    },
+}
+PLAN_ORDER = ["free", "pro", "plus"]
+
+
+def plan_of(u):
+    return PLANS.get((u or {}).get("plan") or "free", PLANS["free"])
+
+
+def h_plans(d):
+    u = USERS.get(d.get("uid"))
+    return {"plans": [PLANS[k] for k in PLAN_ORDER],
+            "plan": (u or {}).get("plan") or "free",
+            "term": term_public()}
+
+
+def h_subscribe(d):
+    """Pick a plan. No money changes hands anywhere in this prototype."""
+    u = USERS.get(d.get("uid"))
+    want = (d.get("plan") or "").strip().lower()
+    if not u:
+        return {"error": "sign in first"}
+    if want not in PLANS:
+        return {"error": "no such plan"}
+    was = u.get("plan") or "free"
+    u["plan"] = want
+    u["plan_since"] = now()
+    # The monthly credits land once per plan per term, so flipping the plan
+    # back and forth is not a way to print credits.
+    grant_key = "%s:%s" % (term_of(), want)
+    grants = u.setdefault("plan_grants", [])
+    given = 0
+    if want != "free" and grant_key not in grants:
+        grants.append(grant_key)
+        given = PLANS[want]["credits"]
+        u["credits"] += given
+    if want != was:
+        notify(u["uid"], "plan",
+               "You are on %s. %s" % (PLANS[want]["name"], PLANS[want]["line"]))
+    return {"ok": True, "me": u, "granted": given, "plan": PLANS[want]}
+
+
+# ----------------------------------------------------------------- semesters
+#
+# The archive is wiped every semester, on purpose, and it is the one rule here
+# that is a product decision rather than a technical one:
+#
+#   - a course changes between terms, so last year's walkthrough of "the final"
+#     is a different final, and a confident wrong answer is worse than none;
+#   - it keeps the thing a reason to turn up live, instead of a library that
+#     slowly replaces the people;
+#   - an answer somebody paid for stops following them around forever.
+#
+# Guelph runs three: Winter (January to April), Summer (May to August) and
+# Fall (September to December).
+
+TERM_NAMES = {"W": "Winter", "S": "Summer", "F": "Fall"}
+
+
+def term_of(when=None):
+    t = time.localtime(when if when is not None else now())
+    code = "W" if t.tm_mon <= 4 else ("S" if t.tm_mon <= 8 else "F")
+    return "%s%d" % (code, t.tm_year)
+
+
+def term_label(term):
+    return "%s %s" % (TERM_NAMES.get(term[:1], "Term"), term[1:])
+
+
+def term_ends(term):
+    """Midnight on the first day of the term after this one."""
+    code, year = term[:1], int(term[1:])
+    nxt = {"W": (5, year), "S": (9, year), "F": (1, year + 1)}[code]
+    return time.mktime((nxt[1], nxt[0], 1, 0, 0, 0, 0, 1, -1))
+
+
+def term_public():
+    t = term_of()
+    ends = term_ends(t)
+    return {"term": t, "label": term_label(t), "ends": ends,
+            "days_left": max(0, int((ends - now()) / 86400.0)),
+            "wipes_on": time.strftime("%d %B %Y", time.localtime(ends))}
+
+
+# ------------------------------------------------------------------- archive
+
+ARCHIVE = {}              # aid -> an ended session, until the term turns over
+ARCHIVE_MAX = 2000
+
+
+def archive_room(room):
+    """Keep what was asked and what was answered. Not who asked it."""
+    answered = [q for q in room["questions"] if q["state"] == "answered"]
+    if not answered:
+        return None       # a session nobody asked anything in archives nothing
+    aid = nid("a_")
+    # What it costs to unlock the written record afterwards: half of one
+    # question in this room, never less than 5 credits. It is priced off the
+    # room because a fourth-year course is harder to write up than algebra.
+    unlock = max(5, int(round(room["rate"] * 0.5)))
+    ARCHIVE[aid] = {
+        "id": aid, "title": room["title"], "subject": room["subject"],
+        "unlock_price": unlock,
+        # Nothing is recorded yet - see can_watch and the README. The flag is
+        # here so the gate is real the day a recorder exists.
+        "video": False,
+        "course": room.get("course"), "school": room.get("school") or "",
+        "kind": room.get("kind", "questions"), "doc": room.get("doc") or "",
+        "tutor": {"uid": room["tutor"]["uid"], "name": room["tutor"]["name"]},
+        "ended": now(), "term": term_of(),
+        "minutes": round((now() - room["created"]) / 60.0, 1),
+        # No asker name and no uid: the question is kept, the questioner is not.
+        "answers": [{"q": q["text"], "a": q["answer"] or "",
+                     "bounty": q["bounty"]} for q in answered],
+    }
+    if len(ARCHIVE) > ARCHIVE_MAX:
+        for old in sorted(ARCHIVE.values(), key=lambda e: e["ended"])[:50]:
+            ARCHIVE.pop(old["id"], None)
+    return ARCHIVE[aid]
+
+
+def sweep_archive():
+    """Drop everything that belongs to a term that has ended."""
+    this_term = term_of()
+    gone = [a for a in ARCHIVE.values() if a["term"] != this_term]
+    for a in gone:
+        ARCHIVE.pop(a["id"], None)
+    return len(gone)
+
+
+# Two different things live in an archived session, and they are sold two
+# different ways:
+#
+#   the replay   - watching it back is what a subscription buys. Pro covers the
+#                  courses you are in, Pro Plus covers every course.
+#   the notes    - the written question-and-answer record. That costs credits,
+#                  per session, subscription or not, and the tutor who wrote
+#                  those answers is paid again when somebody unlocks them.
+#
+# Keeping them apart means a subscription is a flat, predictable thing, while
+# the writing stays something a tutor earns from more than once.
+
+def can_watch(u, entry):
+    """The replay. Free sees it exists, Pro gets its own courses, Plus all."""
+    reach = plan_of(u)["archive"]
+    if reach == "all":
+        return True
+    if reach == "none":
+        return False
+    mine = {course_key(c) for c in (u or {}).get("courses") or []}
+    key = course_key(entry.get("course") or entry.get("subject") or "")
+    return bool(key and key in mine)
+
+
+def has_notes(u, entry):
+    """The written record: bought per session, with credits."""
+    return bool(u) and entry["id"] in (u.get("unlocked") or [])
+
+
+def h_unlock(d):
+    """Pay credits for one session's written questions and answers."""
+    u = USERS.get(d.get("uid"))
+    a = ARCHIVE.get(d.get("id"))
+    if not u or not a:
+        return {"error": "no such session"}
+    if has_notes(u, a):
+        return {"ok": True, "me": u, "already": True}
+    price = a.get("unlock_price") or 5
+    if u["credits"] < price:
+        return {"error": "that costs %d credits and you have %d"
+                         % (price, u["credits"])}
+    u["credits"] -= price
+    u["spent"] = u.get("spent", 0) + price
+    u.setdefault("unlocked", []).append(a["id"])
+    # The tutor wrote these answers; they get paid for them again, on the same
+    # split as a live bounty.
+    fee = int(round(price * PLATFORM_FEE))
+    tutor = USERS.get(a["tutor"]["uid"])
+    if tutor is not None:
+        tutor["credits"] += price - fee
+        tutor["earned"] += price - fee
+        notify(tutor["uid"], "unlock",
+               "Someone unlocked your notes from %s (+%d cr)"
+               % (a["title"], price - fee))
+    return {"ok": True, "me": u, "paid": price,
+            "answers": a["answers"]}
+
+
+def h_archive(d):
+    u = USERS.get(d.get("uid"))
+    sweep_archive()
+    want = (d.get("q") or "").strip().lower()
+    out = []
+    for a in sorted(ARCHIVE.values(), key=lambda e: -e["ended"]):
+        hay = " ".join([a["title"], a.get("course") or "", a["subject"],
+                        a.get("school") or ""]).lower()
+        if want and want not in hay:
+            continue
+        row = {k: a[k] for k in ("id", "title", "subject", "course", "school",
+                                 "kind", "doc", "tutor", "ended", "minutes",
+                                 "term", "unlock_price", "video")}
+        row["questions"] = len(a["answers"])
+        row["can_watch"] = can_watch(u, a)
+        row["notes"] = has_notes(u, a)
+        row["answers"] = a["answers"] if row["notes"] else []
+        out.append(row)
+    return {"archive": out, "term": term_public(),
+            "plan": (u or {}).get("plan") or "free",
+            "plans": [PLANS[k] for k in PLAN_ORDER]}
 
 
 # ------------------------------------------------------- the model reviewer
@@ -1333,6 +1592,7 @@ def monitor_loop():
         time.sleep(MONITOR_EVERY)
         try:
             with LOCK:
+                sweep_archive()      # the term turning over wipes the archive
                 for room in list(ROOMS.values()):
                     if room["live"]:
                         review_room(room)
@@ -1576,6 +1836,8 @@ ACTIONS = {
     "survey": h_survey, "survey_results": h_survey_results,
     "set_school": h_set_school,
     "app_decide": h_app_decide, "profile": h_profile, "rate": h_rate,
+    "plans": h_plans, "subscribe": h_subscribe, "archive": h_archive,
+    "unlock": h_unlock,
 }
 
 

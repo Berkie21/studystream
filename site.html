@@ -114,6 +114,41 @@
         padding:18px 20px;font-size:15.5px}
   @media(max-width:860px){.f3,.f2{grid-template-columns:1fr}}
 
+  /* a section you can fold shut, so the long forms do not own the page */
+  details.fold{border:1px solid var(--line);border-radius:14px;background:var(--panel);
+       padding:0 22px;margin-top:26px}
+  details.fold+details.fold{margin-top:14px}
+  details.fold>summary{list-style:none;cursor:pointer;padding:19px 0;font-weight:700;
+       display:flex;align-items:center;gap:14px}
+  details.fold>summary::-webkit-details-marker{display:none}
+  details.fold>summary small{font-weight:500;color:var(--dim);font-size:14.5px}
+  details.fold>summary .mark{margin-left:auto;flex:none;width:28px;height:28px;
+       border-radius:8px;border:1px solid var(--line);background:var(--soft);
+       color:var(--dim);display:flex;align-items:center;justify-content:center;
+       font-weight:800;font-size:14px}
+  details.fold>summary:hover .mark{border-color:var(--red);color:var(--red)}
+  details.fold>summary .mark::after{content:"+"}
+  details.fold[open]>summary .mark::after{content:"\2212"}
+  details.fold>.inner{padding-bottom:26px;border-top:1px solid var(--line);
+       padding-top:22px}
+
+  /* the two prices */
+  .plans{display:grid;gap:18px;grid-template-columns:repeat(3,1fr);margin-top:38px}
+  .plan{border:1px solid var(--line);border-radius:14px;padding:24px;
+        background:var(--panel);display:flex;flex-direction:column}
+  .plan.best{border-color:var(--red);box-shadow:0 0 0 1px var(--red) inset,
+              0 16px 36px rgba(200,16,46,.08)}
+  .plan .pname{display:flex;align-items:center;gap:10px;font-weight:750}
+  .plan .flag{font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;
+              background:var(--red);color:#fff;padding:3px 8px;border-radius:999px}
+  .plan .price{font-size:40px;font-weight:830;letter-spacing:-.03em;margin:10px 0 2px}
+  .plan .price span{font-size:15px;font-weight:500;color:var(--dim);letter-spacing:0}
+  .plan .pline{color:var(--dim);font-size:15.5px}
+  .plan ul{margin:16px 0 20px;padding-left:19px;color:var(--dim);font-size:15px}
+  .plan li{margin-bottom:7px}
+  .plan .sp{flex:1}
+  @media(max-width:860px){.plans{grid-template-columns:1fr}}
+
   footer{padding:46px 0;border-top:1px solid var(--line);color:var(--dim);font-size:14.5px}
   footer .wrap{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
   @media(max-width:860px){
@@ -121,6 +156,11 @@
     .split{gap:34px}
     .nav-link{display:none}
     .hero{padding:58px 0 48px}
+    /* the links are gone on narrow screens, so the one button must not wrap */
+    nav .wrap{height:58px}
+    nav .btn{margin-left:0;padding:9px 15px;font-size:14.5px;white-space:nowrap}
+    section{padding:52px 0}
+    details.fold{padding:0 16px}
   }
 </style>
 </head>
@@ -139,12 +179,8 @@
   </a>
   <div class="grow"></div>
   <a class="nav-link" href="#how">How it works</a>
-  <a class="nav-link" href="#school">Your school</a>
-  <a class="nav-link" href="#tutors">Who teaches</a>
-  <a class="nav-link" href="#safety">Safety</a>
-  <a class="nav-link" href="#money">The money</a>
+  <a class="nav-link" href="#pricing">Pricing</a>
   <a class="nav-link" href="#apply">Teach</a>
-  <a class="nav-link" href="#survey">Have your say</a>
   <a class="btn" href="/app" style="margin-left:22px">Open the rooms</a>
 </div></nav>
 
@@ -153,11 +189,10 @@
   <h1>Your course. Your TA. <em>The night before the midterm.</em></h1>
   <p class="lead">A TA or senior student goes live in a real course - CHEM*1040,
     CIS*1300, whatever you are stuck in. You paste your question with a bounty on it.
-    They work through the queue out loud, and the whole room hears the answer, not
-    just the person who paid for it.</p>
+    They work the queue out loud, and the whole room hears the answer.</p>
   <div class="cta">
     <a class="btn big" href="/app">Open the live rooms</a>
-    <a class="btn big alt" href="#apply">Apply to teach</a>
+    <a class="btn big alt" href="#pricing">See the prices</a>
   </div>
   <p class="fine">Working prototype, built by a Guelph student. Not affiliated with
     the University of Guelph. Demo credits only - no real money changes hands anywhere.</p>
@@ -166,164 +201,162 @@
 <section id="how"><div class="wrap">
   <div class="kicker">How it works</div>
   <h2>A tutor, a queue, and a price on each question.</h2>
-  <p class="sub">The thing being sold is not the answer. It is a person's attention,
-    right now, in front of other people who are stuck on the same thing.</p>
+  <p class="sub">What is being sold is not the answer. It is a person's attention,
+    right now, in front of other people stuck on the same thing.</p>
   <div class="grid g3">
     <div class="card"><div class="num">1</div>
       <h3>An approved tutor goes live</h3>
-      <p>They apply, with what they have studied and what they have already taught.
-        The host reads it and decides. Streaming is invite-only, so the person at the
-        front of the room is someone who was actually looked at first.</p></div>
+      <p>They apply with what they have studied and taught. The host reads it and
+        decides. Streaming is invite-only, so the person at the front of the room
+        was looked at first.</p></div>
     <div class="card"><div class="num g">2</div>
       <h3>You paste a question with a bounty</h3>
-      <p>Your credits go into escrow the moment you ask. Higher bounties rise up the
-        queue - but every question also gains priority for each minute it waits, so a
-        cheap question is never stuck behind a rich one forever.</p></div>
+      <p>Your credits go into escrow the moment you ask. A bigger bounty rises up
+        the queue, but every question also gains priority as it waits, so a cheap
+        one is never stuck behind a rich one.</p></div>
     <div class="card"><div class="num">3</div>
       <h3>They answer it on stream</h3>
-      <p>Escrow releases when the question is marked answered. The platform takes 20%,
-        the tutor keeps the rest, and the whole room just learned the thing.</p></div>
+      <p>Escrow releases when it is marked answered. The tutor keeps 80% of the base
+        price and all of the premium - and the whole room just learned the thing.</p></div>
   </div>
 </div></section>
 
-<section id="school" class="alt"><div class="wrap">
-  <div class="kicker">Your school</div>
-  <h2>Course codes, not vague subjects.</h2>
-  <p class="sub">"A calculus tutor" is a guess. <b>MATH*1200</b> is the thing you are
-    actually failing. Tell the app which courses you are in and those rooms come to
-    you - and the app tells you the moment one goes live.</p>
+<section id="pricing" class="alt"><div class="wrap">
+  <div class="kicker">Pricing</div>
+  <h2>Two prices, and a free tier you can actually use.</h2>
+  <p class="sub">Watching live is free, and always will be - an empty room helps
+    nobody. After that there are two things to buy, and they are deliberately
+    not the same purchase: a <b>plan</b> lets you watch the replays, and
+    <b>credits</b> buy the written work - the questions you ask live, and the
+    question-and-answer record of a session you want in writing.</p>
+
+  <div class="plans">
+    <div class="plan">
+      <div class="pname">Free</div>
+      <div class="price">$0</div>
+      <div class="pline">Watch live, pay per question</div>
+      <ul>
+        <li>Watch any room live</li>
+        <li>Ask questions at the room's price</li>
+        <li>See what is in the archive, but not play it</li>
+      </ul>
+      <div class="sp"></div>
+      <a class="btn alt" href="/app">Open the rooms</a>
+    </div>
+    <div class="plan best">
+      <div class="pname">Pro <span class="flag">Most people</span></div>
+      <div class="price">$7<span> / month</span></div>
+      <div class="pline">Replays for the courses you are taking</div>
+      <ul>
+        <li>Watch back any archived session in your own course codes</li>
+        <li>40 credits a month, about two questions</li>
+        <li>A notification when one of your courses goes live</li>
+      </ul>
+      <div class="sp"></div>
+      <a class="btn" href="/app">Start with Pro</a>
+    </div>
+    <div class="plan">
+      <div class="pname">Pro Plus</div>
+      <div class="price">$14<span> / month</span></div>
+      <div class="pline">Replays for every course on the platform</div>
+      <ul>
+        <li>Watch back any session: any course, any school</li>
+        <li>100 credits a month, about five questions</li>
+        <li>For switching majors, picking up electives, helping a friend</li>
+      </ul>
+      <div class="sp"></div>
+      <a class="btn alt" href="/app">Go Pro Plus</a>
+    </div>
+  </div>
+
+  <p class="sub" style="margin-top:30px"><b>The archive is wiped every semester.</b>
+    That is deliberate, not a storage limit. A course changes between terms, so last
+    year's walkthrough of "the final" is a walkthrough of a different final, and a
+    confident wrong answer is worse than no answer. It also keeps the thing a reason
+    to turn up live instead of a library that slowly replaces the people - and it
+    means an answer someone paid for stops following them around forever.</p>
+  <p class="sub"><b>The written answers are not part of the plan.</b> A replay is a
+    recording of a room; the question-and-answer record is somebody's writing, so it
+    is unlocked one session at a time with credits - about half the price of asking a
+    question in that course - and most of what you pay goes to the tutor who wrote
+    it. A tutor who explains something well gets paid for it more than once, which is
+    the whole reason to write it down properly.</p>
+  <p class="sub">Neither a plan nor an unlock buys a better place in a live queue.
+    That queue is paid for question by question by the people in the room, and
+    jumping it would be taking something they bought.</p>
+
+  <details class="fold">
+    <summary>What a single question costs <small>- the course code sets it</small>
+      <span class="mark"></span></summary>
+    <div class="inner">
+      <p class="sub" style="margin-top:0">The first digit of <b>CHEM*2700</b> says it
+        is a second-year course, so nobody has to guess what it is worth. Every room
+        has a minimum bounty built from four pieces, and the room shows all four.</p>
+      <table>
+        <tr><th>Tier</th><th>Base</th><th>Looks like</th></tr>
+        <tr><td>Intro</td><td>8 cr</td><td>algebra, essay help, study skills</td></tr>
+        <tr><td>First-year core</td><td>12 cr</td><td>calculus, intro chem, Python, stats</td></tr>
+        <tr><td>Upper-year</td><td>18 cr</td><td>organic chem, linear algebra, data structures</td></tr>
+        <tr><td>Specialised</td><td>26 cr</td><td>biochem, thermodynamics, machine learning</td></tr>
+        <tr><td>Graduate / rare</td><td>38 cr</td><td>quantum, actuarial exams, thesis work</td></tr>
+      </table>
+      <p class="sub">On top of that: up to <b>+45%</b> when almost nobody can teach
+        the subject, up to <b>+20%</b> when questions are stacking up in it, and
+        <b>+15%</b> during exam periods - never more than double the base. The
+        premium pulls a tutor toward the subject nobody is covering, so the premium
+        goes to the tutor. The platform takes 20% of the base and none of it.</p>
+    </div>
+  </details>
+
+  <details class="fold">
+    <summary>Who puts in what <small>- and why one answer can cost a few credits</small>
+      <span class="mark"></span></summary>
+    <div class="inner">
+      <p class="sub" style="margin-top:0">A private tutor is paid by one student for
+        one hour. Here one tutor is paid by everyone in the room who had a question.</p>
+      <table>
+        <tr><th>Who</th><th>Puts in</th><th>Gets out</th></tr>
+        <tr><td><b>The student asking</b></td><td>A bounty they choose, held in escrow</td>
+            <td>Their question answered out loud, by a person, now</td></tr>
+        <tr><td><b>Everyone else watching</b></td><td>Nothing</td>
+            <td>The answer anyway - the part that makes it worth streaming</td></tr>
+        <tr><td><b>The tutor</b></td><td>Their time, live</td>
+            <td>80% of the base of every bounty they clear, 100% of the premium, plus tips</td></tr>
+        <tr><td><b>The platform</b></td><td>The room, the queue, the escrow</td>
+            <td>20% of the base, and nothing of the premium</td></tr>
+      </table>
+      <p class="sub">The honest catch: this only works when a room has enough people
+        in it. One student and one tutor is expensive tutoring with extra steps.</p>
+    </div>
+  </details>
+</div></section>
+
+<section id="trust"><div class="wrap">
+  <div class="kicker">Why it holds up</div>
+  <h2>Real courses, checked people, and a filter on every message.</h2>
   <div class="grid g3">
     <div class="card"><div class="num">&#9733;</div>
-      <h3>Your courses, up front</h3>
-      <p>Type your course codes once. The lobby filters to your school and your
-        classes, and you get a notification that reads <i>"Priya went live in
-        CHEM*1040"</i> - which is a thing you want at 9pm in December.</p></div>
-    <div class="card"><div class="num g">&#8984;</div>
-      <h3>Two kinds of session</h3>
-      <p><b>Walkthrough</b> - planned. A past final or problem set, with a blank
-        follow-along document you open in GoodNotes and fill in as they do.
-        <b>Question room</b> - blank page, and the queue decides what gets explained.
-        Nobody plans three hours of material for tips, so the prepared sessions are
-        the ones worth paying for.</p></div>
-    <div class="card"><div class="num">&#8734;</div>
-      <h3>The rest of the world is still there</h3>
-      <p>Your school is a filter, not a wall. When nobody from Guelph is live, the
-        open rooms are - any subject, any tutor, anywhere. A quiet night at your own
-        school should never be an empty page.</p></div>
-  </div>
-  <p class="sub" style="margin-top:22px">School and courses are <b>self-declared</b>
-    today, and labelled that way. Signing in with a <code>@uoguelph.ca</code> address
-    turns it into a verified badge - and auto-verifies a TA from a department
-    address - as soon as there is a database to keep it in. Adding Western is adding
-    one line.</p>
-</div></section>
-
-<section id="tutors"><div class="wrap">
-  <div class="kicker">Who teaches</div>
-  <h2>Credentials first, because reviews take months.</h2>
-  <p class="sub">A new platform has no reviews. The first tutor to go live has taught
-    nobody here, and five stars from nobody is worth nothing. So the first thing a
-    student sees is not a rating - it is what the tutor has actually done.</p>
-  <div class="grid g3">
-    <div class="card"><div class="num">&#9999;</div>
-      <h3>Claimed</h3>
-      <p>Degrees, TA work, tutoring jobs, course grades, hours taught elsewhere. Typed
-        by the tutor on their application, and labelled <b>claimed</b> wherever it
-        appears, because typing is free.</p></div>
+      <h3>Course codes, not vague subjects</h3>
+      <p>"A calculus tutor" is a guess. <b>MATH*1200</b> is the thing you are failing.
+        Type your course codes once and the lobby filters to them, with a notification
+        when one goes live. Your school is a filter, not a wall - when Guelph is quiet,
+        every other room is still open.</p></div>
     <div class="card"><div class="num g">&#10003;</div>
-      <h3>Verified</h3>
-      <p>The host saw something real - a transcript, a TA letter, an email from a
-        department address - and ticked the box. Different badge, different colour.
-        It is still a person checking, not a background check, and the app says so.</p></div>
-    <div class="card"><div class="num">&#9201;</div>
-      <h3>Measured</h3>
-      <p>What the platform counted itself and nobody can type in: sessions run,
-        minutes taught here, questions answered, and the rating each student left on
-        the answer they paid for. This is the part that grows into a review score.</p></div>
+      <h3>Credentials before reviews</h3>
+      <p>A new platform has no reviews, and five stars from nobody is worth nothing.
+        So the first thing you see is what the tutor has done: <b>claimed</b> on their
+        application, <b>verified</b> when the host saw proof, and <b>measured</b> by
+        the platform itself - minutes taught, questions answered, ratings paid for.</p></div>
+    <div class="card"><div class="num">&#9888;</div>
+      <h3>Invite-only, and watched</h3>
+      <p>A tutor needs the host's approval, and the host can cut a stream mid-sentence.
+        Swearing is starred out, anything aimed at hurting a person is blocked, and a
+        monitor sits in every room watching for questions nobody is answering.</p></div>
   </div>
-</div></section>
-
-<section id="safety"><div class="wrap">
-  <div class="split">
-    <div>
-      <div class="kicker">Safety</div>
-      <h2>Not anyone can stream. Not anything can be said.</h2>
-      <p class="sub">An open room where a stranger can broadcast to students under any
-        name is a bad idea. So that is not what this is.</p>
-      <div class="grid" style="margin-top:28px">
-        <div class="card">
-          <h3>Streaming is invite-only</h3>
-          <p>A tutor needs a code from the host, or the host's approval in person. The
-            host can revoke anyone mid-stream, which cuts the broadcast immediately.</p></div>
-        <div class="card">
-          <h3>Every message is filtered</h3>
-          <p>Swearing is starred out. Anything aimed at hurting a person is blocked
-            outright. Criticising the work is always fine - criticising the person is not.</p></div>
-        <div class="card">
-          <h3>A monitor sits in every room</h3>
-          <p>It watches for questions nobody is answering, tutors who have gone quiet,
-            and people who keep trying to post abuse - and mutes them after three tries.</p></div>
-      </div>
-    </div>
-    <div class="mock">
-      <div class="bar"><span class="dot"></span> MATH*1030 - Calculus - live</div>
-      <div class="body">
-        <div class="q"><span class="bounty">45 cr</span><b>Priya</b>
-          <p>How do I know when to use the chain rule and when it's the product rule?</p></div>
-        <div class="q"><span class="bounty">20 cr</span><b>Sam</b>
-          <p>Can you redo step 3 from the example?</p></div>
-        <div class="botline"><b>Room Monitor:</b> 2 questions waiting, the oldest is
-          8 minutes old.</div>
-      </div>
-    </div>
-  </div>
-</div></section>
-
-<section id="money"><div class="wrap">
-  <div class="kicker">The money</div>
-  <h2>Cheaper than a tutor, because the cost is shared.</h2>
-  <p class="sub">And a course code sets the price by itself: the first digit of
-    <b>CHEM*2700</b> says it is a second-year course, so nobody has to guess what it
-    is worth. A 1000-level course prices low and a 4000-level one prices high,
-    straight out of the calendar.</p>
-  <p class="sub">A private tutor is paid by one student for one hour. Here, one tutor
-    is paid by everyone in the room who had a question - which is why a single answer
-    can cost a few credits instead of a chunk of an hourly rate.</p>
-  <table>
-    <tr><th>Who</th><th>Puts in</th><th>Gets out</th></tr>
-    <tr><td><b>The student asking</b></td><td>A bounty they choose, held in escrow</td>
-        <td>Their question answered out loud, by a person, now</td></tr>
-    <tr><td><b>Everyone else watching</b></td><td>Nothing</td>
-        <td>The answer anyway - this is the part that makes it worth streaming</td></tr>
-    <tr><td><b>The tutor</b></td><td>Their time, live</td>
-        <td>80% of the base price of every bounty they clear - and 100% of the
-            scarcity and exam premium on top of it, plus tips</td></tr>
-    <tr><td><b>The platform</b></td><td>The room, the queue, the escrow</td>
-        <td>20% of the base price, and nothing of the premium</td></tr>
-  </table>
-
-  <h3 style="margin-top:34px">A question does not cost one flat number.</h3>
-  <p class="sub">Intro algebra and graduate quantum are not the same work, and neither
-    is a Tuesday in October and the week before finals. Every room has a minimum
-    bounty built out of four pieces, and the room shows all four:</p>
-  <table>
-    <tr><th>Tier</th><th>Base</th><th>Looks like</th></tr>
-    <tr><td>Intro</td><td>8 cr</td><td>algebra, essay help, study skills</td></tr>
-    <tr><td>First-year core</td><td>12 cr</td><td>calculus, intro chem, Python, stats</td></tr>
-    <tr><td>Upper-year</td><td>18 cr</td><td>organic chem, linear algebra, data structures</td></tr>
-    <tr><td>Specialised</td><td>26 cr</td><td>biochem, thermodynamics, machine learning</td></tr>
-    <tr><td>Graduate / rare</td><td>38 cr</td><td>quantum, actuarial exams, thesis work</td></tr>
-  </table>
-  <p class="sub" style="margin-top:18px">On top of that: up to <b>+45%</b> when almost
-    nobody can teach the subject, up to <b>+20%</b> when questions are stacking up in
-    it, and <b>+15%</b> during exam periods - never more than double the base,
-    whatever happens. The premium exists to pull a tutor toward the subject nobody is
-    covering, so it goes to the tutor. The platform's cut shrinks as the multiplier
-    grows and stays 20% of the base either way.</p>
-  <p class="sub" style="margin-top:24px">The honest catch: this only works when a room
-    has enough people in it. One student and one tutor is just expensive tutoring with
-    extra steps. Time zones are the way out - 11 p.m. in Guelph is the middle of the
-    afternoon somewhere else, so a full-time tutor is awake when you are.</p>
+  <p class="sub" style="margin-top:24px">School and courses are <b>self-declared</b>
+    today, and labelled that way everywhere. Signing in with a <code>@uoguelph.ca</code>
+    address turns that into a verified badge as soon as there is a database to keep
+    it in.</p>
 </div></section>
 
 <section id="apply"><div class="wrap">
@@ -335,7 +368,11 @@
 
   <div id="applyDone" class="done" style="display:none;margin-top:32px"></div>
 
-  <form id="applyForm" style="margin-top:32px" autocomplete="off">
+  <details class="fold" id="applyFold">
+  <summary>Open the application form <small>- about three minutes</small>
+    <span class="mark"></span></summary>
+  <div class="inner">
+  <form id="applyForm" autocomplete="off">
     <div class="f2">
       <div><label for="fName">Your name *</label>
         <input id="fName" maxlength="24" placeholder="Priya S." required></div>
@@ -375,6 +412,7 @@
       sees evidence and marks it verified. No file uploads: a transcript is an identity
       document and this prototype has nowhere safe to keep one. Paste it or link to it.</p>
   </form>
+  </div></details>
 </div></section>
 
 <section id="survey"><div class="wrap">
@@ -386,7 +424,11 @@
 
   <div id="surveyDone" class="done" style="display:none;margin-top:32px"></div>
 
-  <form id="surveyForm" style="margin-top:32px;max-width:720px" autocomplete="off">
+  <details class="fold" id="surveyFold">
+  <summary>Answer the five questions <small>- a minute, anonymous</small>
+    <span class="mark"></span></summary>
+  <div class="inner">
+  <form id="surveyForm" style="max-width:720px" autocomplete="off">
     <label>Which of these is closest to you? *</label>
     <div class="choices">
       <label><input type="radio" name="role" value="student" checked> Student</label>
@@ -437,6 +479,7 @@
       or sent anywhere: it is a student project, and the responses sit on this server
       until it restarts.</p>
   </form>
+  </div></details>
 </div></section>
 
 <section class="band"><div class="wrap" style="text-align:center">
@@ -617,6 +660,19 @@ $('surveyForm').onsubmit = function (e) {
       'You are answer number ' + out.count + '.';
   });
 };
+/* Arriving at /#apply (the link inside the app) should land on an open form,
+   not on a closed summary the person has to find and click. */
+(function openFromHash() {
+  const map = { '#apply': 'applyFold', '#survey': 'surveyFold' };
+  function sync() {
+    const id = map[location.hash];
+    if (!id) return;
+    const d = document.getElementById(id);
+    if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); }
+  }
+  sync();
+  window.addEventListener('hashchange', sync);
+})();
 </script>
 
 </body>

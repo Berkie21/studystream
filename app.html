@@ -29,15 +29,45 @@
         text-transform:uppercase;letter-spacing:.06em}
   a{color:var(--accent2)}
 
-  header{display:flex;align-items:center;gap:14px;padding:12px 20px;
-         border-bottom:1px solid var(--line);background:var(--panel)}
+  header{display:flex;align-items:center;gap:10px;padding:0 18px;height:56px;
+         border-bottom:1px solid var(--line);background:var(--panel);
+         position:sticky;top:0;z-index:50}
   .logo{font-weight:800;letter-spacing:-.02em;display:flex;align-items:center;gap:9px}
   .logo svg{width:30px;height:30px;flex:none}
   .logo span{color:var(--accent)}
   .grow{flex:1}
-  .wallet{background:var(--panel2);border:1px solid var(--line);border-radius:999px;
-          padding:6px 14px;font-weight:700;font-size:14px;white-space:nowrap}
-  .wallet small{color:var(--dim);font-weight:500}
+  /* the top bar: a logo, two tabs, and everything about you behind one face */
+  .nav{display:flex;gap:2px;background:var(--panel2);border:1px solid var(--line);
+       border-radius:10px;padding:3px;margin-left:8px}
+  .navbtn{background:none;color:var(--dim);font-size:13.5px;font-weight:600;
+          padding:5px 13px;border-radius:7px}
+  .navbtn:hover{filter:none;color:var(--ink)}
+  .navbtn.on{background:var(--panel);color:var(--ink);
+             box-shadow:0 1px 2px rgba(30,20,20,.08)}
+  .chip2{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+         background:var(--panel2);border:1px solid var(--line);border-radius:999px;
+         padding:5px 12px;font-weight:700;font-size:13px;color:var(--ink)}
+  button.chip2:hover{filter:none;border-color:var(--accent);color:var(--accent)}
+  .chip2 small{color:var(--dim);font-weight:500}
+  .chip2.paid{background:#fff6dd;border-color:#f3dfa5;color:#8A5A00}
+  .iconbtn{position:relative;background:none;color:var(--dim);padding:6px;
+           border-radius:9px;line-height:0}
+  .iconbtn:hover{filter:none;background:var(--panel2);color:var(--ink)}
+  .iconbtn svg{width:19px;height:19px;display:block}
+  .menuwrap{position:relative}
+  .avatar{width:32px;height:32px;padding:0;border-radius:999px;font-size:13px;
+          font-weight:800;background:var(--accent);color:#fff}
+  .menu{position:absolute;right:0;top:40px;width:232px;background:var(--panel);
+        border:1px solid var(--line);border-radius:12px;padding:6px;z-index:70;
+        box-shadow:0 12px 36px rgba(30,20,20,.16)}
+  .menu button{display:block;width:100%;text-align:left;background:none;
+               color:var(--ink);font-weight:500;font-size:14px;padding:8px 10px;
+               border-radius:8px}
+  .menu button:hover{filter:none;background:var(--panel2)}
+  .menu .mhead{padding:8px 10px 10px;border-bottom:1px solid var(--line);
+               margin-bottom:5px}
+  .menu .mhead b{display:block}
+  .menu hr{border:0;border-top:1px solid var(--line);margin:5px 0}
 
   .wrap{max-width:1180px;margin:0 auto;padding:22px 20px 60px}
   .center{max-width:430px;margin:9vh auto}
@@ -150,11 +180,66 @@
         letter-spacing:-.01em}
   .tag.course{background:#fff6dd;border-color:#f3dfa5;color:#8A5A00;font-weight:700}
   .tag.kind{background:#eef4ff;border-color:#d6e2fb;color:#2b4f93}
+  /* archive */
+  .termbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+           background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+           padding:10px 14px;font-size:13px;margin-bottom:16px}
+  .arc{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+       padding:14px;cursor:pointer;transition:.15s}
+  .arc:hover{border-color:var(--accent);transform:translateY(-2px)}
+  .arc.locked{cursor:default;opacity:.92}
+  .arc.locked:hover{border-color:var(--line);transform:none}
+  .arc b{display:block;margin-bottom:4px}
+  .arc .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+  .gates{display:flex;gap:8px;margin-top:12px}
+  .gate{flex:1;display:flex;align-items:center;gap:7px;font-size:12.5px;
+        font-weight:700;background:var(--panel2);border:1px solid var(--line);
+        border-radius:9px;padding:7px 9px;color:var(--dim)}
+  .gate.on{background:#eaf7f1;border-color:#bfe3d3;color:var(--good)}
+  .gate small{font-weight:500;font-size:11.5px;display:block;color:var(--dim)}
+  .gate .gi{font-size:13px}
+  .replay{background:#15110f;border-radius:12px;aspect-ratio:16/9;margin:14px 0;
+          display:flex;align-items:center;justify-content:center;padding:20px}
+  .replay .shade{text-align:center;color:#fff;max-width:40ch}
+  .replay .shade b{display:block;margin-bottom:6px}
+  .replay .shade span{display:block;font-size:13px;color:#ffffffb0;line-height:1.5}
+  .replay .shade button{margin-top:12px}
+  .buybox{background:var(--panel2);border:1px solid var(--line);border-radius:12px;
+          padding:16px}
+  .qa{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+  .qa .qq{font-weight:700}
+  .qa .aa{color:var(--dim);margin:4px 0 0}
+
+  /* plans */
+  .plans{display:grid;gap:12px;grid-template-columns:repeat(3,1fr);margin-top:14px}
+  @media(max-width:700px){.plans{grid-template-columns:1fr}}
+  .plan{border:1px solid var(--line);border-radius:12px;padding:14px;
+        background:var(--panel2);display:flex;flex-direction:column}
+  .plan.best{border-color:var(--accent);background:var(--panel);
+             box-shadow:0 0 0 1px var(--accent) inset}
+  .plan .price{font-size:26px;font-weight:800;letter-spacing:-.02em}
+  .plan .price span{font-size:13px;font-weight:500;color:var(--dim)}
+  .plan ul{margin:10px 0 14px;padding-left:17px;font-size:13px;color:var(--dim)}
+  .plan li{margin-bottom:5px}
+  .plan .grow{flex:1}
+  .plan .now{font-size:11px;font-weight:800;letter-spacing:.06em;
+             text-transform:uppercase;color:var(--good)}
+
   .rmtags{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
   /* Narrow screens: let the header wrap rather than push its own buttons off
      the right edge, and give the lobby title a line of its own. */
   @media(max-width:620px){
-    header{flex-wrap:wrap;gap:10px;padding:10px 14px}
+    /* two rows: you on the first, the tabs across the second. A fixed height
+       with wrapping turned on is what put the second row over the page. */
+    header{height:auto;min-height:56px;flex-wrap:wrap;row-gap:8px;
+           padding:9px 14px;gap:8px}
+    .nav{order:9;flex:1 0 100%;margin-left:0}
+    .navbtn{flex:1}
+    header .grow{display:none}      /* it was eating the whole first row */
+    header .logo{flex:1;font-size:0}/* the mark alone; the word takes the room */
+    header .logo svg{margin-right:0}
+    .chip2 small{display:none}
+    .chip2{padding:5px 10px}
     .wrap{padding:16px 14px 50px}
     .toolbar h1{flex:1 0 100%}
     .toolbar button{flex:1 1 auto}
@@ -194,13 +279,32 @@
 
 <header>
   <a class="logo" href="/" style="text-decoration:none;color:inherit"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="2" y="6" width="44" height="36" rx="9" fill="#C8102E"/><path d="M10 34V16c4-2.2 8-2.2 12 0v18c-4-2.2-8-2.2-12 0z" fill="#fff" opacity=".95"/><path d="M38 34V16c-4-2.2-8-2.2-12 0v18c4-2.2 8-2.2 12 0z" fill="#fff" opacity=".66"/><circle cx="24" cy="25" r="7.6" fill="#FFC72C"/><path d="M21.6 21.4l6.2 3.6-6.2 3.6z" fill="#C8102E"/></svg>Study<span>Stream</span></a>
-  <div class="pill" id="whoami"></div>
+  <nav class="nav" id="nav" style="display:none">
+    <button class="navbtn on" id="btnLobby">Rooms</button>
+    <button class="navbtn" id="btnArchive">Archive</button>
+  </nav>
   <div class="grow"></div>
-  <div class="wallet" id="wallet" style="display:none"></div>
-  <button class="ghost sm" id="btnBell" style="display:none" title="Notifications">
-    Alerts<span id="bellCount" class="badge2" style="display:none"></span></button>
-  <button class="ghost sm" id="btnHost" style="display:none">Host</button>
-  <button class="ghost sm" id="btnLobby" style="display:none">&larr; All rooms</button>
+  <button class="chip2" id="btnPlan" style="display:none"></button>
+  <div class="chip2" id="wallet" style="display:none"></div>
+  <button class="iconbtn" id="btnBell" style="display:none" title="Notifications">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M18 8A6 6 0 1 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+      <path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+    <span id="bellCount" class="badge2" style="display:none"></span></button>
+  <div class="menuwrap" id="menuwrap" style="display:none">
+    <button class="avatar" id="btnMe" title="You and your settings"></button>
+    <div class="menu" id="meMenu" style="display:none">
+      <div class="mhead"><b id="whoami"></b>
+        <span class="pill" id="menuPlan"></span></div>
+      <button id="miYou">Your school &amp; courses</button>
+      <button id="miPlan">Your plan</button>
+      <button id="miApply">Apply to teach</button>
+      <button id="btnHost" style="display:none">Host controls</button>
+      <hr>
+      <button id="miOut">Sign out</button>
+    </div>
+  </div>
 </header>
 
 <!-- ------------------------------------------------------------ sign in -->
@@ -223,9 +327,7 @@
 <div class="wrap" id="viewLobby" style="display:none">
   <div class="toolbar">
     <h1 style="margin:0">Live now</h1>
-    <button class="ghost" id="btnYouOpen">Your school &amp; courses</button>
     <button class="ghost" id="btnRates">Question prices</button>
-    <button class="ghost" id="btnApplyOpen">Apply to teach</button>
     <button id="btnGoLive">Go live as a tutor</button>
   </div>
 
@@ -368,8 +470,28 @@
     browser tab to join as a student.</p>
 </div>
 
+<!-- --------------------------------------------------------- archive -->
+<div class="wrap" id="viewArchive" style="display:none">
+  <div class="toolbar">
+    <h1 style="margin:0">Archive</h1>
+    <input id="arcQ" placeholder="Course, title or school" style="max-width:260px">
+    <button class="ghost" id="btnArcPlans">Plans</button>
+  </div>
+  <div class="termbar" id="termBar"></div>
+  <div class="rooms" id="arcList"></div>
+  <p class="muted" id="arcEmpty" style="display:none"></p>
+</div>
+
 <div class="modal" id="profModal" style="display:none">
   <div class="box" id="profBody"></div>
+</div>
+
+<div class="modal" id="planModal" style="display:none">
+  <div class="box" id="planBody"></div>
+</div>
+
+<div class="modal" id="arcModal" style="display:none">
+  <div class="box" id="arcBody"></div>
 </div>
 
 <!-- -------------------------------------------------------------- room -->
@@ -668,12 +790,241 @@ function renderNotes() {
     : '<div class="noterow"><span class="nt">Nothing yet.</span></div>';
 }
 
+const PLAN_NAMES = { free: 'Free', pro: 'Pro', plus: 'Pro Plus' };
+
 function renderWallet() {
   if (!S.me) return;
   show($('wallet'), true);
   $('wallet').innerHTML = '<small>wallet</small> ' + S.me.credits + ' cr';
   $('whoami').textContent = S.me.name + (S.isTutor ? ' - tutor' : '');
+  $('btnMe').textContent = (S.me.name || '?').slice(0, 1).toUpperCase();
+  const plan = S.me.plan || 'free';
+  const b = $('btnPlan');
+  show(b, true);
+  b.textContent = PLAN_NAMES[plan] || 'Free';
+  b.classList.toggle('paid', plan !== 'free');
+  b.title = 'You are on the ' + (PLAN_NAMES[plan] || 'Free') + ' plan';
+  $('menuPlan').textContent = (PLAN_NAMES[plan] || 'Free') + ' plan';
+  show($('nav'), true);
+  show($('menuwrap'), true);
 }
+
+// ------------------------------------------------------- the top bar's menu
+function setNav(v) {
+  $('btnLobby').classList.toggle('on', v === 'lobby');
+  $('btnArchive').classList.toggle('on', v === 'archive');
+}
+function closeMenu() { show($('meMenu'), false); }
+$('btnMe').onclick = function (e) {
+  e.stopPropagation();
+  show($('meMenu'), $('meMenu').style.display === 'none');
+};
+document.addEventListener('click', function (e) {
+  if (!$('menuwrap').contains(e.target)) closeMenu();
+});
+$('miOut').onclick = function () {
+  try { localStorage.removeItem('ss_uid'); } catch (err) {}
+  location.reload();
+};
+$('miYou').onclick = function () {
+  closeMenu(); gotoLobby(); show($('youCard'), true);
+  $('youCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+};
+$('miApply').onclick = function () {
+  closeMenu(); gotoLobby(); show($('accessPanel'), false); openApply();
+};
+$('miPlan').onclick = function () { closeMenu(); openPlans(); };
+$('btnPlan').onclick = function () { openPlans(); };
+
+// ------------------------------------------------------------------- plans
+//
+// Two paid prices and the free tier they are measured against. What the money
+// buys is the archive and a credit allowance - never a better place in a live
+// queue, which the people in the room have already paid for.
+async function openPlans() {
+  const out = await api('plans', { uid: S.me && S.me.uid });
+  const cur = out.plan || 'free';
+  const cards = (out.plans || []).map(function (p) {
+    return '<div class="plan' + (p.id === 'pro' ? ' best' : '') + '">' +
+      '<div class="row"><b style="flex:1">' + esc(p.name) + '</b>' +
+      (p.id === cur ? '<span class="now">Current</span>' : '') + '</div>' +
+      '<div class="price">' + (p.price ? '$' + p.price : 'Free') +
+      (p.price ? '<span> / month</span>' : '') + '</div>' +
+      '<div class="muted">' + esc(p.line) + '</div><ul>' +
+      (p.perks || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') +
+      '</ul><div class="grow"></div>' +
+      (p.id === cur
+        ? '<button class="sm ghost" disabled>You are on this</button>'
+        : '<button class="sm" data-plan="' + p.id + '">' +
+          (p.price ? 'Choose ' + esc(p.name) : 'Switch to Free') + '</button>') +
+      '</div>';
+  }).join('');
+  $('planBody').innerHTML =
+    '<div class="row"><h1 style="margin:0;flex:1">Pick a plan</h1>' +
+    '<button class="sm ghost" id="planClose">Close</button></div>' +
+    '<p class="muted">A plan buys the <b>replays</b> and a monthly credit ' +
+    'allowance. The written question-and-answer record of a session is bought ' +
+    'separately, with credits, and most of that goes to the tutor who wrote ' +
+    'it. Neither buys a better place in a live queue: that queue is paid for ' +
+    'question by question by the people in the room.</p>' +
+    '<div class="plans">' + cards + '</div>' +
+    '<p class="muted" style="margin-top:14px">The archive is wiped at the end of ' +
+    'every semester, so a plan and an unlock both cover this term\'s sessions. ' +
+    'No money changes hands anywhere in this prototype - picking a plan here ' +
+    'just switches the plan on your account.</p>';
+  show($('planModal'), true);
+  $('planClose').onclick = function () { show($('planModal'), false); };
+  Array.prototype.forEach.call($('planBody').querySelectorAll('[data-plan]'),
+    function (b) {
+      b.onclick = async function () {
+        b.disabled = true;
+        const r = await api('subscribe',
+          { uid: S.me.uid, plan: b.dataset.plan });
+        if (r.me) applyMe(r.me);
+        show($('planModal'), false);
+        if ($('viewArchive').style.display !== 'none') loadArchive();
+      };
+    });
+}
+$('planModal').onclick = function (e) {
+  if (e.target === $('planModal')) show($('planModal'), false);
+};
+
+// ----------------------------------------------------------------- archive
+function gotoArchive() {
+  stopRoom();
+  clearInterval(S.lobbyTimer);
+  show($('viewSignin'), false); show($('viewRoom'), false);
+  show($('viewLobby'), false); show($('viewArchive'), true);
+  setNav('archive');
+  loadArchive();
+}
+$('btnArchive').onclick = gotoArchive;
+$('btnArcPlans').onclick = function () { openPlans(); };
+let arcTimer = null;
+$('arcQ').addEventListener('input', function () {
+  clearTimeout(arcTimer);
+  arcTimer = setTimeout(loadArchive, 250);
+});
+
+async function loadArchive() {
+  const out = await api('archive',
+    { uid: S.me && S.me.uid, q: $('arcQ').value });
+  const list = out.archive || [];
+  S.arc = {};
+  const t = out.term || {};
+  $('termBar').innerHTML = '<b>' + esc(t.label || '') + '</b>' +
+    '<span class="muted">Wiped on ' + esc(t.wipes_on || '') + ', ' +
+    t.days_left + ' days from now, when the term ends. Replays come with a plan; ' +
+    'the written answers are unlocked with credits, one session at a time.</span>';
+  // Two gates on every card, because two different things are being sold:
+  // the replay comes with a plan, the written notes cost credits.
+  $('arcList').innerHTML = list.map(function (a) {
+    S.arc[a.id] = a;
+    return '<div class="arc" data-id="' + a.id + '">' +
+      '<b>' + esc(a.title) + '</b>' +
+      '<div class="muted">' + esc(a.tutor.name) + ' &middot; ' +
+      a.questions + ' answered &middot; ' + a.minutes + ' min &middot; ' +
+      ago(a.ended) + '</div>' +
+      '<div class="tags">' +
+      (a.course ? '<span class="tag course code">' + esc(a.course) + '</span>'
+                : '<span class="tag">' + esc(a.subject) + '</span>') +
+      '<span class="tag kind">' +
+        (a.kind === 'walkthrough' ? 'walkthrough' : 'question room') + '</span>' +
+      (a.school ? '<span class="tag">' + esc(a.school) + '</span>' : '') +
+      '</div>' +
+      '<div class="gates">' +
+        '<div class="gate' + (a.can_watch ? ' on' : '') + '">' +
+          '<span class="gi">' + (a.can_watch ? '&#9654;' : '&#128274;') + '</span>' +
+          'Replay<small>' + (a.can_watch ? 'your plan covers it'
+                                         : 'needs a plan') + '</small></div>' +
+        '<div class="gate' + (a.notes ? ' on' : '') + '">' +
+          '<span class="gi">' + (a.notes ? '&#10003;' : '&#128274;') + '</span>' +
+          'Notes<small>' + (a.notes ? 'unlocked'
+                                    : a.unlock_price + ' cr') + '</small></div>' +
+      '</div></div>';
+  }).join('');
+  show($('arcEmpty'), list.length === 0);
+  $('arcEmpty').textContent = $('arcQ').value
+    ? 'Nothing in this term\'s archive matches that.'
+    : 'The archive is empty. It fills up as sessions end, and empties again ' +
+      'when the term does.';
+  Array.prototype.forEach.call($('arcList').querySelectorAll('.arc'),
+    function (el) {
+      el.onclick = function () {
+        const a = S.arc[el.dataset.id];
+        if (a) openArchived(a);
+      };
+    });
+}
+
+function openArchived(a) {
+  // The replay panel. There is no recorder in this prototype and the panel
+  // says so rather than showing a player that would never play anything.
+  const replay = a.can_watch
+    ? '<div class="replay"><div class="shade">' +
+      '<b>Replay &mdash; not recorded yet</b>' +
+      '<span>Your plan covers this one. Sessions are not being recorded in ' +
+      'this prototype, so there is nothing to play back; the permission is ' +
+      'real, the file is not.</span></div></div>'
+    : '<div class="replay locked"><div class="shade">' +
+      '<b>&#128274; The replay needs a plan</b>' +
+      '<span>Pro covers replays for your own course codes. Pro Plus covers ' +
+      'every course.</span>' +
+      '<button class="sm" id="arcPlans">See plans</button></div></div>';
+
+  const notes = a.notes
+    ? a.answers.map(function (x) {
+        return '<div class="qa"><div class="qq">' + esc(x.q) + '</div>' +
+          '<p class="aa">' + esc(x.a) + '</p></div>';
+      }).join('')
+    : '<div class="buybox"><b>' + a.questions + ' written ' +
+      (a.questions === 1 ? 'answer' : 'answers') + '</b>' +
+      '<p class="muted" style="margin:6px 0 12px">The question-and-answer ' +
+      'record is bought with credits, separately from the replay, and most of ' +
+      'what you pay goes to the tutor who wrote it. You keep it until the ' +
+      'archive is wiped at the end of the term.</p>' +
+      '<button class="sm" id="arcBuy">Unlock the notes for ' +
+      a.unlock_price + ' cr</button>' +
+      '<div class="err" id="arcErr"></div></div>';
+
+  $('arcBody').innerHTML =
+    '<div class="row"><h1 style="margin:0;flex:1;font-size:21px">' +
+    esc(a.title) + '</h1>' +
+    '<button class="sm ghost" id="arcClose">Close</button></div>' +
+    '<div class="muted">' + esc(a.tutor.name) + ' &middot; ' +
+    (a.course ? '<span class="code">' + esc(a.course) + '</span>' : esc(a.subject)) +
+    ' &middot; ' + a.minutes + ' min &middot; ' + ago(a.ended) + '</div>' +
+    replay +
+    (a.doc ? '<p style="font-size:13px">Follow along: <a href="' + esc(a.doc) +
+      '" target="_blank" rel="noopener noreferrer">' + esc(a.doc) + '</a></p>' : '') +
+    '<h2 style="margin:20px 0 10px">Questions and answers</h2>' + notes +
+    '<p class="muted" style="margin-top:16px">Deleted at the end of the term. ' +
+    'The questions are kept; who asked them is not.</p>';
+  show($('arcModal'), true);
+  $('arcClose').onclick = function () { show($('arcModal'), false); };
+  if ($('arcPlans')) $('arcPlans').onclick = function () {
+    show($('arcModal'), false); openPlans();
+  };
+  if ($('arcBuy')) $('arcBuy').onclick = async function () {
+    const b = $('arcBuy');
+    b.disabled = true;
+    const out = await api('unlock', { uid: S.me.uid, id: a.id });
+    if (out.error) {
+      $('arcErr').textContent = out.error;
+      b.disabled = false;
+      return;
+    }
+    if (out.me) applyMe(out.me);
+    a.notes = true;
+    a.answers = out.answers || [];
+    openArchived(a);              // redraw, now with the answers in it
+    loadArchive();
+  };
+}
+$('arcModal').onclick = function (e) {
+  if (e.target === $('arcModal')) show($('arcModal'), false);
+};
 
 // ------------------------------------------------------------------ sign in
 // The home page keeps the uid of whoever applied there, so the application
@@ -699,7 +1050,8 @@ $('name').addEventListener('keydown', function (e) {
 function gotoLobby() {
   stopRoom();
   show($('viewSignin'), false); show($('viewRoom'), false);
-  show($('viewLobby'), true); show($('btnLobby'), false);
+  show($('viewArchive'), false); show($('viewLobby'), true);
+  setNav('lobby');
   refreshLobby();
   clearInterval(S.lobbyTimer);
   S.lobbyTimer = setInterval(refreshLobby, 3000);
@@ -830,13 +1182,6 @@ $('btnGoLive').onclick = function () {
     openApply();
   }
 };
-$('btnYouOpen').onclick = function () {
-  const c = $('youCard');
-  if (c.style.display === 'none') show(c, true);
-  else c.fold(!c.classList.contains('collapsed'));
-  c.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-};
-
 $('btnCancelLive').onclick = function () { show($('goLiveForm'), false); };
 $('btnApplyCancel').onclick = function () { show($('applyForm'), false); };
 
@@ -864,10 +1209,6 @@ async function openApply() {
           (a.note ? 'Host note: ' + esc(a.note) : 'No reason given.') +
           ' You can edit and send it again from the home page.</p>';
 }
-$('btnApplyOpen').onclick = function () {
-  show($('accessPanel'), false);
-  openApply();
-};
 $('btnApplyGo').onclick = function () { window.open('/#apply', '_blank'); };
 
 // --------------------------------------------------------------- rate card
@@ -1126,7 +1467,8 @@ async function enterRoom(rid) {
   S.roomId = rid; S.room = out.room; S.seq = 0; S.chat = [];
   S.isTutor = out.room.tutor.uid === S.me.uid;
 
-  show($('viewLobby'), false); show($('viewRoom'), true); show($('btnLobby'), true);
+  show($('viewLobby'), false); show($('viewArchive'), false);
+  show($('viewRoom'), true); setNav('room');
   show($('tutorBar'), S.isTutor);
   show($('composeQ'), !S.isTutor);
   $('video').muted = S.isTutor;              // tutors must not hear themselves
@@ -1312,8 +1654,14 @@ $('btnSim').onclick = async function () {
 };
 $('btnEnd').onclick = async function () {
   if (!confirm('End the session? Unanswered bounties are refunded.')) return;
-  await api('end', { uid: S.me.uid, room: S.roomId });
+  const out = await api('end', { uid: S.me.uid, room: S.roomId });
   gotoLobby();
+  if (out && out.archived) {
+    const t = out.archive_term || {};
+    alert('Session ended. The questions you answered are in the archive until ' +
+          (t.wipes_on || 'the end of the term') + ', when the term ends and it ' +
+          'is wiped.');
+  }
 };
 
 // -------------------------------------------------------------------- tabs
