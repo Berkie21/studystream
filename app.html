@@ -206,6 +206,33 @@
   .replay .shade button{margin-top:12px}
   .buybox{background:var(--panel2);border:1px solid var(--line);border-radius:12px;
           padding:16px}
+
+  /* checkout */
+  .checkout{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+  @media(max-width:700px){.checkout{grid-template-columns:1fr}}
+  .ord{background:var(--panel2);border:1px solid var(--line);border-radius:12px;
+       padding:16px}
+  .ord .line{display:flex;justify-content:space-between;gap:10px;padding:7px 0;
+             font-size:14px}
+  .ord .line.total{border-top:1px solid var(--line);margin-top:6px;padding-top:11px;
+                   font-weight:800;font-size:16px}
+  .ord ul{margin:10px 0 0;padding-left:18px;font-size:13px;color:var(--dim)}
+  .ord li{margin-bottom:4px}
+  .pay{border:1px solid var(--line);border-radius:12px;padding:16px}
+  .notice{background:#fff6dd;border:1px solid #f3dfa5;color:#8A5A00;
+          border-radius:10px;padding:11px 13px;font-size:12.5px;line-height:1.5;
+          margin-bottom:14px}
+  .notice b{display:block;margin-bottom:3px}
+  .cardbox{opacity:.55;pointer-events:none;user-select:none}
+  .cardbox label{margin-top:10px}
+  .cardrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .brands{display:flex;gap:6px;margin-top:10px}
+  .brands span{border:1px solid var(--line);border-radius:5px;padding:2px 7px;
+               font-size:10.5px;font-weight:800;color:var(--dim);background:var(--panel2)}
+  .stripenote{font-size:12px;color:var(--dim);margin-top:12px;line-height:1.55}
+  .okbox{background:#eaf7f1;border:1px solid #bfe3d3;color:var(--good);
+         border-radius:12px;padding:18px;margin-top:14px}
+  .okbox b{display:block;font-size:17px;margin-bottom:6px}
   .qa{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
   .qa .qq{font-weight:700}
   .qa .aa{color:var(--dim);margin:4px 0 0}
@@ -874,17 +901,137 @@ async function openPlans() {
     'just switches the plan on your account.</p>';
   show($('planModal'), true);
   $('planClose').onclick = function () { show($('planModal'), false); };
+  S.planList = out.plans || [];
   Array.prototype.forEach.call($('planBody').querySelectorAll('[data-plan]'),
     function (b) {
-      b.onclick = async function () {
-        b.disabled = true;
-        const r = await api('subscribe',
-          { uid: S.me.uid, plan: b.dataset.plan });
-        if (r.me) applyMe(r.me);
-        show($('planModal'), false);
-        if ($('viewArchive').style.display !== 'none') loadArchive();
-      };
+      b.onclick = function () { openCheckout(b.dataset.plan); };
     });
+}
+
+// ---------------------------------------------------------------- checkout
+//
+// Picking a plan used to switch it on where you stood, which made the price
+// on the button a decoration. This is the step that was missing: what you are
+// buying, what it costs, and where the card goes.
+//
+// The card fields are deliberately DEAD - disabled, nothing typeable. A
+// prototype has no encryption in transit worth the name, no PCI compliance
+// and no processor behind it, so a card box that accepted a real number would
+// be a trap rather than a feature. The real answer is Stripe Checkout: the
+// card is typed on Stripe's own page and never touches this server at all.
+function openCheckout(planId) {
+  const p = (S.planList || []).filter(function (x) { return x.id === planId; })[0];
+  if (!p) return;
+  if (!p.price) {                      // downgrading to Free needs no checkout
+    return activatePlan(planId);
+  }
+  $('planBody').innerHTML =
+    '<div class="row"><h1 style="margin:0;flex:1;font-size:22px">Checkout</h1>' +
+    '<button class="sm ghost" id="coBack">Back to plans</button></div>' +
+
+    '<div class="checkout">' +
+      '<div class="ord">' +
+        '<b>Your order</b>' +
+        '<div class="line"><span>StudyStream ' + esc(p.name) + '</span>' +
+          '<span>$' + p.price + '.00</span></div>' +
+        '<div class="line"><span>Billing</span><span>Monthly</span></div>' +
+        '<div class="line"><span>Credits on signup</span><span>' +
+          p.credits + ' cr</span></div>' +
+        '<div class="line total"><span>Due today</span><span>$' +
+          p.price + '.00</span></div>' +
+        '<ul>' + (p.perks || []).map(function (x) {
+          return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' +
+      '</div>' +
+
+      '<div class="pay">' +
+        '<div class="notice"><b>This is a prototype. Do not type a real card.</b>' +
+          'The fields below are switched off on purpose. There is no payment ' +
+          'processor behind this page, so a card number typed here would go ' +
+          'nowhere safe - and nowhere useful either.</div>' +
+        '<div class="cardbox" aria-hidden="true">' +
+          '<label>Card number</label>' +
+          '<input placeholder="Card number" disabled>' +
+          '<div class="cardrow">' +
+            '<div><label>Expiry</label><input placeholder="MM / YY" disabled></div>' +
+            '<div><label>CVC</label><input placeholder="CVC" disabled></div>' +
+          '</div>' +
+          '<label>Name on card</label><input placeholder="Name on card" disabled>' +
+          '<label>Postal code</label><input placeholder="Postal code" disabled>' +
+          '<div class="brands"><span>VISA</span><span>MC</span><span>AMEX</span></div>' +
+        '</div>' +
+        '<p class="stripenote">When this takes real money it will hand you to ' +
+          '<b>Stripe Checkout</b>: you type the card on Stripe\'s page, not ' +
+          'this one, and the server only ever sees a token saying it worked. ' +
+          'Tutors get paid out through Stripe Connect, which is also what ' +
+          'makes the 20% platform cut something the law recognises rather ' +
+          'than a number in a demo.</p>' +
+        '<button id="coGo" style="width:100%;margin-top:6px">Activate ' +
+          esc(p.name) + ' without paying</button>' +
+        '<p class="pill" style="margin-top:8px">Switches the plan on your ' +
+          'account so you can see what it unlocks. No money moves.</p>' +
+        '<div class="err" id="coErr"></div>' +
+      '</div>' +
+    '</div>';
+  show($('planModal'), true);
+  $('coBack').onclick = function () { openPlans(); };
+  $('coGo').onclick = function () {
+    $('coGo').disabled = true;
+    activatePlan(planId);
+  };
+}
+
+// /app#pro and /app#plus, so the buttons on the home page land on checkout
+// rather than dropping someone in the lobby to find it themselves.
+async function startCheckout(id) {
+  if (!S.planList) {
+    const o = await api('plans', { uid: S.me && S.me.uid });
+    S.planList = o.plans || [];
+  }
+  openCheckout(id);
+}
+
+function checkHash() {
+  const h = location.hash;
+  if (h === '#plans') { openPlans(); }
+  else if (h === '#pro') { startCheckout('pro'); }
+  else if (h === '#plus') { startCheckout('plus'); }
+  else if (h === '#archive') { gotoArchive(); }
+  else { return; }
+  history.replaceState(null, '', location.pathname);
+}
+window.addEventListener('hashchange', checkHash);
+
+async function activatePlan(planId) {
+  const r = await api('subscribe', { uid: S.me.uid, plan: planId });
+  if (r.error) {
+    if ($('coErr')) $('coErr').textContent = r.error;
+    if ($('coGo')) $('coGo').disabled = false;
+    return;
+  }
+  if (r.me) applyMe(r.me);
+  if ($('viewArchive').style.display !== 'none') loadArchive();
+  const p = r.plan || {};
+  if (!p.price) { show($('planModal'), false); return; }
+  $('planBody').innerHTML =
+    '<div class="row"><h1 style="margin:0;flex:1;font-size:22px">You are on ' +
+    esc(p.name) + '</h1>' +
+    '<button class="sm ghost" id="okClose">Close</button></div>' +
+    '<div class="okbox"><b>Plan switched on</b>' +
+    esc(p.line) + '.' + (r.granted
+      ? ' ' + r.granted + ' credits have been added to your wallet.'
+      : ' Your credits for this term were already granted.') +
+    '</div>' +
+    '<p class="muted" style="margin-top:14px"><b>Nothing was charged.</b> No ' +
+    'card was taken and no money moved - this prototype has no payment ' +
+    'processor. The plan is switched on so you can see what it unlocks.</p>' +
+    '<div class="row" style="margin-top:14px">' +
+    '<button class="sm" id="okArc">Go to the archive</button>' +
+    '<button class="sm ghost" id="okPlans">Change plan</button></div>';
+  $('okClose').onclick = function () { show($('planModal'), false); };
+  $('okArc').onclick = function () {
+    show($('planModal'), false); gotoArchive();
+  };
+  $('okPlans').onclick = function () { openPlans(); };
 }
 $('planModal').onclick = function (e) {
   if (e.target === $('planModal')) show($('planModal'), false);
@@ -1055,6 +1202,7 @@ function gotoLobby() {
   refreshLobby();
   clearInterval(S.lobbyTimer);
   S.lobbyTimer = setInterval(refreshLobby, 3000);
+  if (!S.hashDone) { S.hashDone = true; checkHash(); }
 }
 $('btnLobby').onclick = gotoLobby;
 

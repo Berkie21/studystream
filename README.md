@@ -195,6 +195,25 @@ the video is peer-to-peer WebRTC and goes nowhere - so `video` is `False` on
 every entry and the replay panel says so to your face. The permission is real,
 the file is not.
 
+### Checkout, and why the card box is dead
+
+Picking a plan goes through a checkout screen: what you are buying, what it
+costs, what lands in your wallet, and a card form. The card fields are
+`disabled` - you cannot type into them, by design. A prototype on a free host
+has no PCI compliance, no processor and nothing safe to do with a card number,
+so a box that accepted one would be a trap rather than a feature. The screen
+says that in the box itself rather than in a footnote.
+
+The button underneath says **"Activate Pro without paying"**, which is exactly
+what it does. Nothing is charged anywhere in this project.
+
+The real version is **Stripe Checkout**: the card is typed on Stripe's own
+page, the server only ever sees a token saying it worked, and tutors are paid
+out through **Stripe Connect** - which is also what turns the 20% platform cut
+from a number in a demo into something with a legal shape. `/app#pro` and
+`/app#plus` deep-link straight to checkout, so the buttons on the home page
+land where the Stripe redirect would.
+
 **Neither a plan nor an unlock buys a better place in a live queue.** That
 queue is paid for question by question by the people in the room, and letting
 a subscriber jump it would be selling something those people already bought.
