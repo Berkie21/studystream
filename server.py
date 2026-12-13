@@ -169,7 +169,8 @@ def make_user(name, credits=START_CREDITS):
                   "plan": "free",          # free | pro | plus
                   "plan_since": 0,
                   "plan_grants": [],       # term:plan keys already paid out
-                  "unlocked": []}          # archive ids bought with credits
+                  "unlocked": [],          # archive ids bought with credits
+                  "tickets": []}           # event ids they hold a ticket to
     return USERS[uid]
 
 
@@ -223,6 +224,7 @@ def room_public(room):
         "tutor": dict(room["tutor"], **record(room["tutor"]["uid"])),
         "live": room["live"],
         "viewers": len(room["viewers"]),
+        "event": event_badge(room),
         "viewer_names": [USERS.get(u, {}).get("name", "?") for u in room["viewers"]],
         "open_questions": len(qs),
         "pot": sum(q["bounty"] for q in qs),
@@ -900,6 +902,9 @@ def h_join(d):
     u = USERS.get(d.get("uid"))
     if not room or not u:
         return {"error": "no such room"}
+    gate = door_check(room, u)
+    if gate:
+        return gate
     if u["uid"] != room["tutor"]["uid"] and u["uid"] not in room["viewers"]:
         push(room, {"type": "system", "text": u["name"] + " joined"})
         push(room, {"type": "joined", "uid": u["uid"], "name": u["name"]})
@@ -962,10 +967,15 @@ def h_ask(d):
         bounty = int(d.get("bounty") or 0)
     except (TypeError, ValueError):
         return {"error": "bad bounty"}
-    if bounty < room["rate"]:
+    floor = question_floor(u, room)
+    if bounty < floor:
         price = room.get("price") or {}
-        return {"error": "minimum in this room is %d credits (%s)"
-                         % (room["rate"], price.get("why", "set by the tutor"))}
+        extra = ""
+        if floor < room["rate"]:
+            extra = " - %d for you, %d%% off on %s" % (
+                floor, int(round(plan_of(u)["ask_off"] * 100)), plan_of(u)["name"])
+        return {"error": "minimum in this room is %d credits (%s)%s"
+                         % (room["rate"], price.get("why", "set by the tutor"), extra)}
     if u["credits"] < bounty:
         return {"error": "not enough credits (you have %d)" % u["credits"]}
     u["credits"] -= bounty          # held in escrow until answered or withdrawn
@@ -1103,51 +1113,84 @@ def h_end(d):
         tutor["taught_minutes"] = round(
             tutor.get("taught_minutes", 0.0) + (now() - room["created"]) / 60.0, 1)
     entry = archive_room(room)
+    door = settle_event(room)
     push(room, {"type": "ended", "text": "Stream ended"})
-    return {"ok": True, "archived": bool(entry),
+    return {"ok": True, "archived": bool(entry), "door": door,
             "archive_term": term_public() if entry else None}
+
+
+# -------------------------------------------------------------- what a credit is
+#
+# Credits are the prototype's money, and this is the only exchange rate in the
+# file. It exists so that a $5 door and a 20-credit question can appear on the
+# same screen without either of them lying about the other.
+
+CREDIT_CENTS = 10                 # one credit is ten cents
+
+
+def dollars(credits):
+    return "$%.2f" % (credits * CREDIT_CENTS / 100.0)
 
 
 # ------------------------------------------------------------------- plans
 #
-# Two paid prices, and the free tier underneath them. What a subscription buys
-# is the ARCHIVE - the recordings and the question-and-answer record of
-# sessions that have already happened - plus a monthly credit allowance.
+# Three tiers, and they are spaced on four axes rather than one, because a
+# single axis makes the middle tier look like a tax:
 #
-# What it deliberately does NOT buy is a better place in a live queue. The
-# queue is paid for question by question by the people in the room, and a
-# subscriber jumping it would be taking something those people bought. Pricing
-# the archive is a different thing from pricing someone's attention tonight.
+#   the archive   Free sees that a session happened. Both paid tiers can play
+#                 back any of them, any course, any school.
+#   credits       the monthly allowance, which is most of what Free is missing
+#   discounts     paid tiers ask questions and unlock notes for less
+#   the door      exam-week events cost $5 to get into. Pro pays $3.
+#                 Pro Plus walks in.
 #
-# Pro and Pro Plus differ on one axis only, so the choice is easy to explain:
-# your own courses, or every course on the platform.
+# That last line is the whole shape of the ladder. Pro is the everyday tier:
+# replays and a credit float. Pro Plus is the one that pays for itself in the
+# week anybody actually needs it - two events in December is $10 of door, and
+# the step up from Pro costs $7.
+#
+# What a subscription deliberately does NOT buy is a better place in a live
+# queue. The queue is paid for question by question by the people in the room,
+# and a subscriber jumping it would be taking something those people bought.
 
 PLANS = {
     "free": {
         "id": "free", "name": "Free", "price": 0,
         "line": "Watch live, pay per question",
         "archive": "none", "credits": 0,
-        "perks": ["Watch any room live",
+        "ask_off": 0.0, "notes_off": 0.0, "door": 50,
+        "value": "Costs nothing and always will",
+        "perks": ["Watch any ordinary room live",
                   "Ask questions at the room's price",
-                  "See what is in the archive, but not play it"],
+                  "See what is in the archive, but not play it",
+                  "$5 at the door for exam-week events"],
     },
     "pro": {
         "id": "pro", "name": "Pro", "price": 7,
-        "line": "Replays for the courses you are taking",
-        "archive": "mine", "credits": 40,
+        "line": "The whole archive, and cheaper questions",
+        "archive": "all", "credits": 50,
+        "ask_off": 0.10, "notes_off": 0.25, "door": 30,
+        "value": "Pays for itself at three questions a month",
         "perks": ["Everything in Free",
-                  "Watch the replay of any archived session in your own courses",
-                  "40 credits a month, about two questions",
-                  "Go-live alerts for your courses"],
+                  "Replays of every archived session, any course, any school",
+                  "50 credits a month, about three questions",
+                  "10% off every question you ask",
+                  "25% off unlocking a session's written notes",
+                  "$3 at the door instead of $5",
+                  "Go-live alerts for the courses you are taking"],
     },
     "plus": {
         "id": "plus", "name": "Pro Plus", "price": 14,
-        "line": "Replays for every course on the platform",
-        "archive": "all", "credits": 100,
+        "line": "Every event, no door, every exam week",
+        "archive": "all", "credits": 110,
+        "ask_off": 0.25, "notes_off": 0.50, "door": 0,
+        "value": "Two events in a week and it has already paid for itself",
         "perks": ["Everything in Pro",
-                  "Watch the replay of any session, any course, any school",
-                  "100 credits a month, about five questions",
-                  "Useful when you switch majors, pick up electives, or help a friend"],
+                  "Walk into every exam-week event, no door charge",
+                  "110 credits a month, about six questions",
+                  "25% off every question you ask",
+                  "50% off unlocking written notes",
+                  "The event calendar before anybody else sees it"],
     },
 }
 PLAN_ORDER = ["free", "pro", "plus"]
@@ -1155,6 +1198,24 @@ PLAN_ORDER = ["free", "pro", "plus"]
 
 def plan_of(u):
     return PLANS.get((u or {}).get("plan") or "free", PLANS["free"])
+
+
+def question_floor(u, room):
+    """What this person has to pay to ask here. The room's floor is the same
+    for everybody; a subscription takes a slice off what the asker hands over,
+    and the platform - not the tutor - wears the difference."""
+    off = plan_of(u)["ask_off"]
+    return max(1, int(round(room["rate"] * (1.0 - off))))
+
+
+def unlock_price_for(u, entry):
+    off = plan_of(u)["notes_off"]
+    return max(1, int(round((entry.get("unlock_price") or 5) * (1.0 - off))))
+
+
+def door_price(u):
+    """What getting into a ticketed event costs this person, in credits."""
+    return plan_of(u)["door"]
 
 
 def h_plans(d):
@@ -1315,7 +1376,8 @@ def h_unlock(d):
         return {"error": "no such session"}
     if has_notes(u, a):
         return {"ok": True, "me": u, "already": True}
-    price = a.get("unlock_price") or 5
+    full = a.get("unlock_price") or 5
+    price = unlock_price_for(u, a)
     if u["credits"] < price:
         return {"error": "that costs %d credits and you have %d"
                          % (price, u["credits"])}
@@ -1323,7 +1385,9 @@ def h_unlock(d):
     u["spent"] = u.get("spent", 0) + price
     u.setdefault("unlocked", []).append(a["id"])
     # The tutor wrote these answers; they get paid for them again, on the same
-    # split as a live bounty.
+    # split as a live bounty - and on the FULL price, not the discounted one.
+    # A Pro Plus reader pays half; the tutor is not the one giving up the half.
+    price = full
     fee = int(round(price * PLATFORM_FEE))
     tutor = USERS.get(a["tutor"]["uid"])
     if tutor is not None:
@@ -1332,8 +1396,8 @@ def h_unlock(d):
         notify(tutor["uid"], "unlock",
                "Someone unlocked your notes from %s (+%d cr)"
                % (a["title"], price - fee))
-    return {"ok": True, "me": u, "paid": price,
-            "answers": a["answers"]}
+    return {"ok": True, "me": u, "paid": unlock_price_for(u, a),
+            "list_price": full, "answers": a["answers"]}
 
 
 def h_archive(d):
@@ -1350,6 +1414,7 @@ def h_archive(d):
                                  "kind", "doc", "tutor", "ended", "minutes",
                                  "term", "unlock_price", "video")}
         row["questions"] = len(a["answers"])
+        row["your_price"] = unlock_price_for(u, a)
         row["can_watch"] = can_watch(u, a)
         row["notes"] = has_notes(u, a)
         row["answers"] = a["answers"] if row["notes"] else []
@@ -1357,6 +1422,322 @@ def h_archive(d):
     return {"archive": out, "term": term_public(),
             "plan": (u or {}).get("plan") or "free",
             "plans": [PLANS[k] for k in PLAN_ORDER]}
+
+
+# -------------------------------------------------------------------- events
+#
+# Ordinary nights are free to watch. The week before a midterm is not.
+#
+# An EVENT is a session with a door: a tutor announces that they will be live
+# at a particular hour for a particular course, and the people who want in buy
+# a ticket beforehand. The money sits in escrow exactly like a question bounty
+# and is only released once the session has actually happened. If the tutor
+# never shows up, every ticket is refunded without anybody having to ask.
+#
+# Nothing here puts a tutor on a shift. An event is an offer, not a rota: they
+# post it, the room fills or it does not, and if they go live they take the
+# door plus whatever the queue pays them on top. That is the entire supply
+# argument. A hundred people at $5 the night before a chemistry midterm is a
+# reason to clear your evening in a way that three questions at 20 credits is
+# not, and the hundredth ticket costs the tutor nothing to serve.
+#
+# The scarcity is the point as well. Miss it and it is gone - the archive is
+# a separate purchase and it is wiped at the end of term anyway.
+
+EVENTS = {}
+EVENT_MAX_AHEAD = 21 * 86400      # no selling tickets to next semester
+EVENT_MIN_AHEAD = 5 * 60          # five minutes' notice, minimum
+EVENT_GRACE = 45 * 60             # a no-show after this refunds everybody
+REMIND_AT = (3600, 1200, 300)     # an hour, twenty minutes, five minutes out
+DOOR_TO_TUTOR = 30                # what a Pro Plus walk-in is worth to the tutor
+
+
+def door_value(u):
+    """What a head through the door is worth to the tutor. A Pro Plus member
+    pays nothing at the door, and the tutor is still paid for them - out of
+    subscription money, because the tutor did not offer that discount."""
+    paid = door_price(u)
+    return paid if paid else DOOR_TO_TUTOR
+
+
+def event_of(room):
+    return EVENTS.get(room.get("event") or "") if room else None
+
+
+def has_ticket(ev, u):
+    return bool(u) and u["uid"] in (ev or {}).get("tickets", {})
+
+
+def event_public(ev, u=None):
+    starts_in = int(ev["starts"] - now())
+    return {
+        "id": ev["id"], "title": ev["title"], "subject": ev["subject"],
+        "course": ev.get("course"), "school": ev.get("school") or "",
+        "kind": ev.get("kind", "questions"), "doc": ev.get("doc") or "",
+        "tutor": dict(ev["tutor"], **record(ev["tutor"]["uid"])),
+        "starts": ev["starts"], "starts_in": starts_in,
+        "minutes": ev["minutes"], "rate": ev["rate"],
+        "state": ev["state"], "room": ev.get("room"),
+        "sold": len(ev["tickets"]),
+        "pot": ev["gross"],
+        "door": DOOR_BASE,
+        "door_text": dollars(DOOR_BASE),
+        "your_door": door_price(u),
+        "your_door_text": "included" if u and not door_price(u) else dollars(door_price(u)),
+        "ticket": has_ticket(ev, u),
+        "mine": bool(u) and u["uid"] == ev["tutor"]["uid"],
+        "term": ev["term"],
+    }
+
+
+DOOR_BASE = 50                    # 50 credits, which is $5.00
+
+
+def h_schedule(d):
+    """A tutor announces an event. Nothing is charged to anybody yet."""
+    u = USERS.get(d.get("uid"))
+    if not u:
+        return {"error": "sign in first"}
+    if not u.get("can_stream"):
+        return {"error": "You need the host's permission before you can put an "
+                         "event on the calendar."}
+    title = moderate(d.get("title") or "Exam review")
+    subject = moderate(d.get("subject") or "General")
+    if "block" in (title["action"], subject["action"]):
+        return {"error": "Please reword the event title."}
+    course = parse_course(d.get("course") or "") or parse_course(d.get("subject") or "")
+    kind = d.get("kind") if d.get("kind") in ("walkthrough", "questions") else "walkthrough"
+    doc = str(d.get("doc") or "").strip()[:300]
+    if doc and not (doc.startswith("http://") or doc.startswith("https://")):
+        doc = ""
+    try:
+        starts = float(d.get("starts") or 0)
+    except (TypeError, ValueError):
+        return {"error": "bad start time"}
+    if starts < now() + EVENT_MIN_AHEAD:
+        return {"error": "An event needs at least five minutes' notice, so "
+                         "people have time to see it."}
+    if starts > now() + EVENT_MAX_AHEAD:
+        return {"error": "Events can only be scheduled three weeks ahead - the "
+                         "archive is wiped every term and so is the calendar."}
+    try:
+        minutes = max(15, min(240, int(d.get("minutes") or 60)))
+    except (TypeError, ValueError):
+        minutes = 60
+    price = price_for(course["code"] if course else (d.get("subject") or "General"),
+                      u["uid"])
+    try:
+        asked_rate = int(d.get("rate") or 0)
+    except (TypeError, ValueError):
+        asked_rate = 0
+    eid = nid("ev_")
+    EVENTS[eid] = {
+        "id": eid, "title": title["text"].strip()[:80],
+        "subject": subject["text"].strip()[:40],
+        "course": course["code"] if course else None,
+        "school": u.get("school") or "",
+        "kind": kind, "doc": doc,
+        "tutor": {"uid": u["uid"], "name": u["name"]},
+        "starts": starts, "minutes": minutes,
+        "rate": max(price["min"], min(500, asked_rate)),
+        "price": price, "fee_rate": price["fee_rate"],
+        "state": "scheduled", "room": None,
+        "tickets": {},            # uid -> {paid, value, at}
+        "gross": 0,               # credits held in escrow
+        "created": now(), "term": term_of(), "reminded": [],
+    }
+    announce_event(EVENTS[eid], "scheduled")
+    return {"ok": True, "event": event_public(EVENTS[eid], u)}
+
+
+def announce_event(ev, why):
+    """The thing that fills the room. "Someone scheduled an event" is noise;
+    "your CHEM*1040 TA is running an exam review on Thursday" is not."""
+    key = course_key(ev.get("course") or ev.get("subject") or "")
+    when = time.strftime("%a %-I:%M%p", time.localtime(ev["starts"])) \
+        if hasattr(time, "strftime") else ""
+    if why == "scheduled":
+        text = "%s is running %s - %s, %s. %s at the door." % (
+            ev["tutor"]["name"], ev.get("course") or ev["subject"],
+            ev["title"], when, dollars(DOOR_BASE))
+    elif why == "soon":
+        mins = max(1, int((ev["starts"] - now()) / 60))
+        text = "%s starts in %d min - %s" % (
+            ev.get("course") or ev["subject"], mins, ev["title"])
+    else:
+        text = "%s is live now - %s" % (ev.get("course") or ev["subject"], ev["title"])
+    for u in USERS.values():
+        if u["uid"] == ev["tutor"]["uid"]:
+            continue
+        interested = any(course_key(c) == key for c in (u.get("courses") or [])) \
+            or has_ticket(ev, u)
+        if interested:
+            notify(u["uid"], "event", text, ev.get("room"))
+
+
+def h_events(d):
+    u = USERS.get(d.get("uid"))
+    event_sweep()
+    rows = [event_public(e, u) for e in EVENTS.values()
+            if e["state"] in ("scheduled", "live")]
+    rows.sort(key=lambda e: (e["state"] != "live", e["starts"]))
+    return {"events": rows, "term": term_public(),
+            "door": DOOR_BASE, "door_text": dollars(DOOR_BASE),
+            "your_door": door_price(u),
+            "plan": (u or {}).get("plan") or "free"}
+
+
+def h_ticket(d):
+    """Buy a way in. The credits leave your wallet now and sit in escrow."""
+    u = USERS.get(d.get("uid"))
+    ev = EVENTS.get(d.get("id"))
+    if not u or not ev:
+        return {"error": "no such event"}
+    if ev["state"] not in ("scheduled", "live"):
+        return {"error": "that event is over"}
+    if u["uid"] == ev["tutor"]["uid"]:
+        return {"error": "it is your event - you do not need a ticket"}
+    if has_ticket(ev, u):
+        return {"ok": True, "me": u, "already": True,
+                "event": event_public(ev, u)}
+    paid = door_price(u)
+    if u["credits"] < paid:
+        return {"error": "the door is %d credits (%s) and you have %d"
+                         % (paid, dollars(paid), u["credits"])}
+    u["credits"] -= paid
+    u["spent"] = u.get("spent", 0) + paid
+    value = door_value(u)
+    ev["tickets"][u["uid"]] = {"paid": paid, "value": value, "at": now(),
+                               "plan": u.get("plan") or "free"}
+    ev["gross"] += value
+    u.setdefault("tickets", []).append(ev["id"])
+    notify(ev["tutor"]["uid"], "ticket",
+           "%s bought a ticket to %s (%d sold)"
+           % (u["name"], ev["title"], len(ev["tickets"])))
+    return {"ok": True, "me": u, "paid": paid, "event": event_public(ev, u)}
+
+
+def h_go_live(d):
+    """Turn a scheduled event into a live room. Only the tutor can."""
+    u = USERS.get(d.get("uid"))
+    ev = EVENTS.get(d.get("id"))
+    if not u or not ev:
+        return {"error": "no such event"}
+    if u["uid"] != ev["tutor"]["uid"]:
+        return {"error": "only the tutor can start their own event"}
+    if ev["state"] == "live" and ROOMS.get(ev.get("room") or ""):
+        return {"room": room_public(ROOMS[ev["room"]]), "event": event_public(ev, u)}
+    if ev["state"] != "scheduled":
+        return {"error": "that event is over"}
+    out = h_create({"uid": u["uid"], "title": ev["title"], "subject": ev["subject"],
+                    "course": ev.get("course") or "", "kind": ev["kind"],
+                    "doc": ev.get("doc") or "", "rate": ev["rate"]})
+    if out.get("error"):
+        return out
+    rid = out["room"]["id"]
+    ROOMS[rid]["event"] = ev["id"]
+    ev["room"] = rid
+    ev["state"] = "live"
+    announce_event(ev, "live")
+    return {"room": room_public(ROOMS[rid]), "event": event_public(ev, u)}
+
+
+def h_cancel_event(d):
+    u = USERS.get(d.get("uid"))
+    ev = EVENTS.get(d.get("id"))
+    if not u or not ev:
+        return {"error": "no such event"}
+    if u["uid"] != ev["tutor"]["uid"] and not u.get("is_owner"):
+        return {"error": "only the tutor can call off their own event"}
+    if ev["state"] != "scheduled":
+        return {"error": "you can only call off an event that has not started"}
+    refund_event(ev, "%s called off %s" % (ev["tutor"]["name"], ev["title"]))
+    return {"ok": True, "refunded": True}
+
+
+def refund_event(ev, why):
+    """Everybody gets their money back, and is told why."""
+    for uid, t in list(ev["tickets"].items()):
+        buyer = USERS.get(uid)
+        if buyer is not None and t["paid"]:
+            buyer["credits"] += t["paid"]
+            buyer["spent"] = max(0, buyer.get("spent", 0) - t["paid"])
+        if buyer is not None:
+            notify(uid, "refund", "%s - your %d credits are back."
+                                  % (why, t["paid"]))
+    ev["tickets"] = {}
+    ev["gross"] = 0
+    ev["state"] = "cancelled"
+    return True
+
+
+def door_check(room, u):
+    """Standing between the door and the room."""
+    ev = event_of(room)
+    if not ev:
+        return None
+    if u["uid"] == room["tutor"]["uid"] or has_ticket(ev, u):
+        return None
+    price = door_price(u)
+    return {"error": "This one has a door: %d credits (%s) to get in."
+                     % (price, dollars(price)),
+            "door": price, "event": event_public(ev, u)}
+
+
+def event_badge(room):
+    ev = event_of(room)
+    if not ev:
+        return None
+    return {"id": ev["id"], "sold": len(ev["tickets"]), "pot": ev["gross"],
+            "door": DOOR_BASE, "door_text": dollars(DOOR_BASE),
+            "starts": ev["starts"], "title": ev["title"]}
+
+
+def settle_event(room):
+    """The session happened, so the door money is the tutor's."""
+    ev = event_of(room)
+    if not ev or ev["state"] != "live":
+        return None
+    gross = ev["gross"]
+    fee = int(round(gross * PLATFORM_FEE))
+    tutor = USERS.get(ev["tutor"]["uid"])
+    if tutor is not None and gross:
+        tutor["credits"] += gross - fee
+        tutor["earned"] += gross - fee
+        notify(tutor["uid"], "door",
+               "%d tickets to %s: +%d cr after the %d%% fee"
+               % (len(ev["tickets"]), ev["title"], gross - fee,
+                  int(PLATFORM_FEE * 100)))
+    room["stats"]["door"] = gross - fee
+    room["stats"]["fees"] += fee
+    ev["state"] = "ended"
+    return {"sold": len(ev["tickets"]), "gross": gross, "fee": fee,
+            "tutor": gross - fee}
+
+
+def event_sweep():
+    """Reminders on the way up, refunds on the way down."""
+    for ev in list(EVENTS.values()):
+        if ev["term"] != term_of():
+            if ev["state"] == "scheduled":
+                refund_event(ev, "%s belonged to last term" % ev["title"])
+            EVENTS.pop(ev["id"], None)
+            continue
+        if ev["state"] == "scheduled":
+            left = ev["starts"] - now()
+            for mark in REMIND_AT:
+                if left <= mark and mark not in ev["reminded"]:
+                    ev["reminded"].append(mark)
+                    announce_event(ev, "soon")
+                    break
+            if left < -EVENT_GRACE:
+                refund_event(ev, "%s never started" % ev["title"])
+        elif ev["state"] == "live":
+            room = ROOMS.get(ev.get("room") or "")
+            if room is None or not room.get("live"):
+                settle_event(room) if room else None
+                ev["state"] = "ended"
+
 
 
 # ------------------------------------------------------- the model reviewer
@@ -1593,6 +1974,7 @@ def monitor_loop():
         try:
             with LOCK:
                 sweep_archive()      # the term turning over wipes the archive
+                event_sweep()        # reminders out, no-shows refunded
                 for room in list(ROOMS.values()):
                     if room["live"]:
                         review_room(room)
@@ -1838,6 +2220,8 @@ ACTIONS = {
     "app_decide": h_app_decide, "profile": h_profile, "rate": h_rate,
     "plans": h_plans, "subscribe": h_subscribe, "archive": h_archive,
     "unlock": h_unlock,
+    "schedule": h_schedule, "events": h_events, "ticket": h_ticket,
+    "go_live": h_go_live, "cancel_event": h_cancel_event,
 }
 
 

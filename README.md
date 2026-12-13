@@ -162,17 +162,30 @@ should.
 
 ## Subscriptions, and an archive that dies every semester
 
-There are two paid prices and a free tier.
+There are two paid prices and a free tier, spaced on four axes rather than
+one, because a single axis makes the middle tier look like a tax.
 
-| Plan | Price | What it opens |
-| --- | --- | --- |
-| Free | $0 | Watch any room live, ask questions at the room's price, see that the archive exists |
-| Pro | $7 / month | Watch back any archived session in your own course codes, plus 40 credits a month |
-| Pro Plus | $14 / month | Watch back any session, any course, any school, plus 100 credits a month |
+| | Free | Pro $7 | Pro Plus $14 |
+| --- | --- | --- | --- |
+| Ordinary rooms, live | watch | watch | watch |
+| Replays | sees they exist | all of them | all of them |
+| Credits a month | 0 | 50 | 110 |
+| Off every question | - | 10% | 25% |
+| Off unlocking notes | - | 25% | 50% |
+| Exam-week door | $5 | $3 | **walks in** |
 
-Two prices rather than one because the question people actually ask is "do I
-need the courses I am in, or everything?" - and that is one axis, easy to
-explain and easy to choose between.
+That last row is the shape of the ladder. Pro is the everyday tier. Pro Plus is
+the one that pays for itself in the week anybody actually needs it: the step up
+costs $7, and two events in a December week is $10 of door.
+
+A credit is ten cents (`CREDIT_CENTS`), which is the only exchange rate in the
+file. It exists so a $5 door and a 20-credit question can sit on the same
+screen without lying about each other.
+
+The discounts come out of the platform, never out of the tutor. A Pro Plus
+reader pays half to unlock a session's notes; the tutor is still paid on the
+full price. Same for a discounted question: the floor moves for the asker, the
+split does not move for the tutor.
 
 ### The replay and the notes are sold differently
 
@@ -194,6 +207,43 @@ waving at the camera.
 the video is peer-to-peer WebRTC and goes nowhere - so `video` is `False` on
 every entry and the replay panel says so to your face. The permission is real,
 the file is not.
+
+## Events: the week that pays for the other eleven
+
+Ordinary nights are free to watch. The week before a midterm is not.
+
+An **event** is a session with a clock and a door. A tutor schedules one
+(`h_schedule`), people buy a ticket beforehand (`h_ticket`), and the credits
+sit in escrow exactly like a question bounty until the session has happened.
+`h_go_live` turns the event into an ordinary live room with `room["event"]`
+set; `door_check()` stands between that room and anybody without a ticket;
+`settle_event()` pays the tutor the gate minus the usual 20% when the room
+ends.
+
+Nothing in this puts a tutor on a shift. An event is an offer, not a rota:
+
+- they can call it off, and `refund_event()` returns every ticket with a
+  notification saying why;
+- if they simply never turn up, `event_sweep()` refunds everybody
+  automatically `EVENT_GRACE` (45 minutes) after the advertised start;
+- the same sweep fires the countdown notifications at an hour, twenty minutes
+  and five minutes out, and clears events belonging to a term that has ended.
+
+This is the only arrangement that pays enough to get a good tutor out of bed at
+11pm. A hundred people at the door is $500 for two hours, and the hundredth
+seat costs nothing to fill. Three questions at 20 credits is not a reason to
+clear an evening.
+
+A Pro Plus member walks in free, and the tutor is **still paid** for that
+seat - `DOOR_TO_TUTOR` credits, out of subscription money, because the tutor
+did not offer that discount.
+
+### The clock runs in the browser
+
+The countdown on each event card ticks once a second off the timestamp the
+server already sent (`tickCountdowns`). The event list itself is refetched
+every 15 seconds. Polling once a second just to redraw a countdown would be a
+silly thing to do to a free instance.
 
 ### Checkout, and why the card box is dead
 
